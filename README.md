@@ -44,10 +44,10 @@ Este guia explica como:
 
 ### Secrets (Actions)
 Crie em `Settings → Secrets and variables → Actions`:
-- `DEPLOY_HOST`: 212.85.10.184
-- `DEPLOY_USER`: `root`
-- `DEPLOY_SSH_KEY`: Mdpe101315@# (arquivo sem `.pub`)
-- `DEPLOY_PORT`: `22` (se usar porta diferente do padrão)
+- `DEPLOY_HOST`: 
+- `DEPLOY_USER`: 
+- `DEPLOY_SSH_KEY`:
+- `DEPLOY_PORT`: (se usar porta diferente do padrão)
 
 ### Variables (Actions)
 Crie em `Settings → Secrets and variables → Variables`:
