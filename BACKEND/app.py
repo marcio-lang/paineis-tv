@@ -1192,6 +1192,42 @@ def delete_action(action_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/actions/bulk-delete', methods=['POST'])
+def bulk_delete_actions():
+    try:
+        data = request.get_json() or {}
+        action_ids = data.get('action_ids') or data.get('ids') or []
+        if not action_ids or not isinstance(action_ids, list):
+            return jsonify({'error': 'Lista de IDs de ações não fornecida'}), 400
+        
+        deleted_count = 0
+        errors = []
+        for action_id in action_ids:
+            try:
+                action = Action.query.get(action_id)
+                if not action:
+                    continue
+                for image in action.images:
+                    try:
+                        if os.path.exists(image.file_path):
+                            os.remove(image.file_path)
+                    except Exception as img_err:
+                        print(f"Erro ao deletar imagem {image.file_path}: {img_err}")
+                db.session.delete(action)
+                deleted_count += 1
+            except Exception as item_err:
+                errors.append(f"Erro ao deletar ação {action_id}: {str(item_err)}")
+        
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'deleted_count': deleted_count,
+            'errors': errors
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/actions/<action_id>/images', methods=['POST'])
 def upload_action_images(action_id):
     action = Action.query.get_or_404(action_id)
@@ -3359,7 +3395,7 @@ def view_department_panel(department_id, panel_id):
                 'polling_interval': panel.polling_interval,
                 'title': panel.title or panel.department.name.upper(),
                 'subtitle': panel.subtitle,
-                'footer_text': panel.footer_text
+                'footer_text': panel.footer_text if (panel.footer_text and panel.footer_text.strip()) else DEFAULT_FOOTER_TEXT
             }
         })
     except HTTPException as e:

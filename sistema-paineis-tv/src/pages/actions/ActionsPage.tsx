@@ -18,6 +18,8 @@ export const ActionsPage: React.FC = () => {
   const [filteredActions, setFilteredActions] = useState<Action[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedActionIds, setSelectedActionIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   
   // Modais
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -253,6 +255,7 @@ export const ActionsPage: React.FC = () => {
 
     try {
       await actionService.deleteAction(action.id);
+      setSelectedActionIds(prev => prev.filter(id => id !== action.id));
       toast.success('Ação deletada com sucesso!');
       loadActions();
     } catch (error: any) {
@@ -356,7 +359,74 @@ export const ActionsPage: React.FC = () => {
 
   
 
+  // Seleção múltipla
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      const allIds = (filteredActions || []).map(a => a.id);
+      setSelectedActionIds(allIds);
+    } else {
+      setSelectedActionIds([]);
+    }
+  };
+
+  const handleToggleSelectAction = (actionId: string) => {
+    setSelectedActionIds(prev => 
+      prev.includes(actionId) 
+        ? prev.filter(id => id !== actionId)
+        : [...prev, actionId]
+    );
+  };
+
+  const isAllSelected = (filteredActions || []).length > 0 && 
+    (filteredActions || []).every(a => selectedActionIds.includes(a.id));
+
+  const handleBulkDelete = async () => {
+    if (selectedActionIds.length === 0) return;
+
+    const count = selectedActionIds.length;
+    if (!window.confirm(`Tem certeza que deseja deletar as ${count} ações selecionadas? Esta ação não pode ser desfeita.`)) {
+      return;
+    }
+
+    try {
+      setBulkDeleting(true);
+      toast.loading(`Excluindo ${count} ações...`, { id: 'bulk-delete' });
+      await actionService.bulkDeleteActions(selectedActionIds);
+      toast.success(`${count} ações excluídas com sucesso!`, { id: 'bulk-delete' });
+      setSelectedActionIds([]);
+      loadActions();
+    } catch (error: any) {
+      console.error('Erro ao deletar ações em lote:', error);
+      toast.error('Erro ao deletar ações selecionadas', { id: 'bulk-delete' });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const columns = [
+    {
+      key: 'select',
+      label: (
+        <input
+          type="checkbox"
+          checked={isAllSelected}
+          onChange={handleSelectAll}
+          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
+          aria-label="Selecionar todas as ações"
+        />
+      ),
+      width: '12',
+      render: (action: Action) => (
+        <input
+          type="checkbox"
+          checked={selectedActionIds.includes(action.id)}
+          onChange={() => handleToggleSelectAction(action.id)}
+          onClick={(e) => e.stopPropagation()}
+          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
+          aria-label={`Selecionar ação ${action.name}`}
+        />
+      )
+    },
     {
       key: 'name',
       label: 'Nome',
@@ -464,10 +534,23 @@ export const ActionsPage: React.FC = () => {
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Gerenciar Ações</h1>
             <p className="text-gray-600 dark:text-gray-400">Gerencie as ações e suas associações com painéis</p>
           </div>
-          <Button onClick={() => setShowCreateModal(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Nova Ação
-          </Button>
+          <div className="flex items-center space-x-3">
+            {selectedActionIds.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={handleBulkDelete}
+                disabled={bulkDeleting}
+                className="text-red-600 border-red-300 hover:bg-red-50"
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                {bulkDeleting ? 'Excluindo...' : `Excluir Selecionadas (${selectedActionIds.length})`}
+              </Button>
+            )}
+            <Button onClick={() => setShowCreateModal(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Nova Ação
+            </Button>
+          </div>
         </div>
 
       {/* Estatísticas */}
@@ -531,6 +614,38 @@ export const ActionsPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Barra de Seleção Múltipla */}
+      {selectedActionIds.length > 0 && (
+        <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div className="flex items-center space-x-2 text-sm text-blue-900 dark:text-blue-200 font-medium">
+            <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">
+              {selectedActionIds.length}
+            </span>
+            <span>ação(ões) selecionada(s)</span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedActionIds([])}
+              disabled={bulkDeleting}
+            >
+              Desmarcar todas
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleBulkDelete}
+              disabled={bulkDeleting}
+              className="bg-red-600 hover:bg-red-700 text-white border-red-600 flex items-center"
+            >
+              <Trash2 className="h-4 w-4 mr-1.5" />
+              {bulkDeleting ? 'Excluindo...' : `Excluir Selecionadas (${selectedActionIds.length})`}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Tabela */}
       <div className="bg-white rounded-lg shadow">

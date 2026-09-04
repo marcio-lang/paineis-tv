@@ -12,6 +12,7 @@ const EditPanelModal: React.FC<EditPanelModalProps> = ({ panel, onClose, onSubmi
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    footer_text: '',
     display_order: 1,
     polling_interval: 30,
     active: true,
@@ -25,6 +26,7 @@ const EditPanelModal: React.FC<EditPanelModalProps> = ({ panel, onClose, onSubmi
       setFormData({
         name: panel.name || '',
         description: panel.description || '',
+        footer_text: panel.footer_text || 'Horário de funcionamento: Segunda a Sábado das 7h às 22h',
         display_order: panel.display_order || 1,
         polling_interval: panel.polling_interval || 30,
         active: panel.active ?? true,
@@ -100,6 +102,23 @@ const EditPanelModal: React.FC<EditPanelModalProps> = ({ panel, onClose, onSubmi
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               placeholder="Descrição do painel..."
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Horário de Funcionamento (Rodapé da TV)
+            </label>
+            <input
+              type="text"
+              name="footer_text"
+              value={formData.footer_text}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="Ex: Horário de funcionamento: Segunda a Sábado das 7h às 22h"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Texto exibido na faixa inferior da TV deste painel.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

@@ -153,7 +153,7 @@ export default function HomePage() {
       color: 'purple'
     },
     {
-      title: 'Açougue Admin',
+      title: 'Produtos',
       description: 'Gerenciar produtos',
       icon: ShoppingCart,
       href: '/acougue-admin',

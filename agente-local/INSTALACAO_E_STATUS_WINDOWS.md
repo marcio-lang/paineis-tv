@@ -1,272 +1,135 @@
-# Instalacao Do Agente No Windows
+# Instalação, Operação e Status do Agente Local no Windows
 
-## Objetivo
+Este documento descreve como instalar, configurar e operar o **Agente Local de Sincronização de Preços do Painel TV**.
+O sistema conta com um **ícone dinâmico na bandeja do Windows (System Tray)**, **janela visual de status em tempo real**, **detecção híbrida à prova de falhas** e **mecanismo de auto-recuperação contínua**.
 
-Este documento descreve como instalar o agente local de sincronizacao no Windows, como configurar a inicializacao automatica e como verificar se o servico esta funcionando corretamente.
+---
 
-## Arquivos Necessarios
+## 1. O que há de novo na versão resiliente?
 
-Copie estes arquivos para a maquina Windows de destino, preferencialmente em `C:\agente-local`:
+1. **Bandeja do Sistema (System Tray)**:
+   - Fica ativo discretamente ao lado do relógio do Windows.
+   - Ícone com cores em tempo real:
+     - 🟢 **Verde**: Operando normalmente (último envio com sucesso).
+     - 🟡 **Amarelo**: Sincronizando preços ou aguardando debounce.
+     - 🔴 **Vermelho**: Alerta (arquivo ausente, erro de conexão ou token inválido).
+2. **Janela Visual de Status**:
+   - Ao clicar no ícone da bandeja, abre uma interface gráfica nativa com:
+     - Estado de saúde geral e estatísticas de envios.
+     - Detalhes do arquivo da balança (MGV/Toledo): tamanho, data de modificação e status.
+     - Botão **"⚡ Sincronizar Agora"** para forçar atualização imediata.
+     - Botão **"🌐 Testar Conexão"** para validar comunicação com o servidor na nuvem.
+     - Log em tempo real das últimas ações.
+3. **Detecção Híbrida (Watchdog + Polling Fallback)**:
+   - Monitora eventos imediatos do Windows e realiza checagem periódica a cada 20 segundos. Se o Windows suspender ou o Watchdog perder algum evento de arquivo, o polling de segurança detecta e sincroniza automaticamente.
+4. **Proteção contra Bloqueio de Arquivo (Anti File-Lock)**:
+   - Trata tentativas de leitura enquanto o SGLinx/Toledo está gerando o `ITENSMGV.TXT`, aguardando a liberação do arquivo sem falhar o processo.
+5. **Correção Definitiva de Paradas no Windows**:
+   - Elimina o limite de 72 horas do Agendador de Tarefas do Windows configurando tempo ilimitado (`ExecutionTimeLimit = 0`) e 5 tentativas de auto-reinício.
+   - Disponibiliza início automático via pasta `Inicializar` do usuário.
 
-- `config.json`
-- `requirements.txt`
-- `retry_queue.py`
-- `start_agent.ps1`
-- `sync_agent.py`
-- `install_agent_task.ps1`
+---
 
-## Pre-Requisitos
+## 2. Estrutura de Arquivos
 
-Antes da instalacao, valide:
-
-- Windows com permissao para criar tarefa agendada
-- Python 3 instalado
-- Launcher `py` funcionando no PowerShell
-- Acesso ao arquivo monitorado
-- Acesso HTTP/HTTPS ao endpoint da API
-
-Comandos para validar o Python:
-
-```powershell
-py --version
-where.exe py
-```
-
-Se o comando `py --version` responder corretamente, o ambiente esta apto para executar o agente.
-
-## Estrutura Esperada
-
-Exemplo de estrutura em disco:
+Recomenda-se manter os arquivos em `C:\agente-local`:
 
 ```text
 C:\agente-local\
-  config.json
-  requirements.txt
-  retry_queue.py
-  start_agent.ps1
-  sync_agent.py
-  install_agent_task.ps1
+  config.json                  <- Configurações de conexão e arquivo
+  requirements.txt             <- Dependências Python (requests, watchdog, pystray, pillow)
+  agent_core.py                <- Núcleo resiliente de sincronização e detecção híbrida
+  status_window.py             <- Interface gráfica nativa de status (Tkinter)
+  tray_app.py                  <- Aplicação de bandeja do Windows (System Tray)
+  sync_agent.py                <- Ponto de entrada universal (inicia bandeja ou console)
+  retry_queue.py               <- Gerenciador da fila de retentativas
+  start_agent.ps1              <- Script para iniciar o agente manualmente
+  setup_autostart.ps1          <- Configura início automático na inicialização do Windows
+  install_agent_task.ps1       <- Registra tarefa agendada (tempo ilimitado)
+  logs\sync.log                <- Log rotativo com histórico de operações
+  pendentes\                   <- Fila de arquivos em retry
 ```
 
-## Configuracao
+---
 
-O arquivo `config.json` define:
+## 3. Pré-Requisitos e Instalação
 
-- `arquivo_monitorado`: arquivo TXT observado pelo agente
-- `api_url`: endpoint de envio
-- `token`: token Bearer de autenticacao
-- `debounce_segundos`: tempo minimo para agrupar alteracoes
-- `retry_segundos`: intervalo de tentativas da fila pendente
+1. **Python 3.8 ou superior** instalado no Windows com a opção *"Add Python to PATH"* marcada.
+2. Abra o PowerShell como Administrador e instale as dependências:
+   ```powershell
+   cd C:\agente-local
+   pip install -r requirements.txt
+   ```
 
-Exemplo:
+---
+
+## 4. Configuração (`config.json`)
+
+Edite o arquivo `config.json` com os dados da sua loja:
 
 ```json
 {
   "arquivo_monitorado": "C:\\SGLinx\\TOLEDO\\ITENSMGV.TXT",
   "api_url": "https://ofertascaique.cloud/api/importar-precos",
-  "token": "SEU_TOKEN",
+  "token": "SEU_TOKEN_DE_SINCRONIZACAO",
   "debounce_segundos": 10,
   "retry_segundos": 60
 }
 ```
 
-## Instalacao Das Dependencias
+* `arquivo_monitorado`: Caminho completo do arquivo gerado pelo software de balança (ex: Toledo/MGV).
+* `api_url`: Endpoint de importação de preços da sua aplicação na nuvem.
+* `token`: Token Bearer configurado no backend.
+* `debounce_segundos`: Tempo de espera (em segundos) para agrupar alterações repetidas antes do envio.
+* `retry_segundos`: Intervalo entre tentativas caso o servidor esteja temporariamente inacessível.
 
-Abra o PowerShell como Administrador e execute:
+---
 
+## 5. Como Iniciar e Configurar a Inicialização Automática
+
+### Opção A — Inicialização Automática na Bandeja (Recomendado):
+Execute o script no PowerShell:
 ```powershell
-cd C:\agente-local
-py -3 -m pip install -r .\requirements.txt
+powershell -ExecutionPolicy Bypass -File .\setup_autostart.ps1
+```
+* Isso cria o atalho `PainelTVSyncAgent.lnk` na pasta `Inicializar` do Windows.
+* Toda vez que o computador for ligado e o usuário fizer login, o ícone aparecerá automaticamente na bandeja do sistema.
+
+### Opção B — Iniciar Imediatamente em Segundo Plano:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start_agent.ps1 -Background
 ```
 
-Dependencias instaladas:
-
-- `requests`
-- `watchdog`
-
-## Teste Manual Do Agente
-
-Antes de registrar a tarefa agendada, valide a execucao manual:
-
+### Opção C — Agendador de Tarefas do Windows (Serviço sem Limite de 72h):
 ```powershell
-cd C:\agente-local
-powershell -ExecutionPolicy Bypass -File .\start_agent.ps1
-```
-
-Resultado esperado no console:
-
-```text
-INFO Agente iniciado: arquivo=... api=...
-INFO Debounce=10s Retry=60s
-```
-
-Enquanto esse teste estiver em execucao, a janela do PowerShell precisa permanecer aberta.
-
-## Instalacao Da Tarefa Agendada
-
-Depois que o teste manual funcionar, registre a tarefa:
-
-```powershell
-cd C:\agente-local
 powershell -ExecutionPolicy Bypass -File .\install_agent_task.ps1
 ```
 
-Resultado esperado:
+---
 
-```text
-Tarefa 'PainelTVSyncAgent' registrada com sucesso.
-```
+## 6. Como Usar a Bandeja do Sistema (System Tray)
 
-Essa tarefa foi configurada para iniciar no logon do usuario que a instalou.
+1. Localize o ícone do **Painel TV** junto ao relógio do Windows (na bandeja oculta).
+2. **Clique no ícone**: Abre imediatamente a **Janela Visual de Status**.
+3. **Clique com o Botão Direito no ícone**:
+   - **📊 Visualizar Status**: Exibe a janela gráfica com todos os detalhes.
+   - **⚡ Sincronizar Agora**: Força a leitura do arquivo e o envio para a nuvem na hora.
+   - **🌐 Testar Conexão com a Nuvem**: Verifica se o servidor e o token estão operacionais.
+   - **📄 Ver Arquivo de Log**: Abre o arquivo `sync.log` no Bloco de Notas.
+   - **📁 Abrir Pasta do Agente**: Abre a pasta de instalação no Windows Explorer.
+   - **🔄 Reiniciar Agente**: Reinicia todos os observadores e threads do agente.
+   - **❌ Sair**: Finaliza o agente de sincronização.
 
-## Teste Da Tarefa Agendada
+---
 
-Para iniciar manualmente pela tarefa:
+## 7. Solução de Problemas (Troubleshooting)
 
-```powershell
-Start-ScheduledTask -TaskName PainelTVSyncAgent
-```
-
-Para verificar o estado:
-
-```powershell
-Get-ScheduledTask -TaskName PainelTVSyncAgent | Select-Object TaskName,State
-Get-ScheduledTaskInfo -TaskName PainelTVSyncAgent | Format-List LastRunTime,LastTaskResult
-```
-
-## Interpretacao Do Status
-
-Principais estados e codigos:
-
-- `State = Running`: a tarefa esta ativa neste momento
-- `State = Ready`: a tarefa esta registrada, mas nao esta executando agora
-- `LastTaskResult = 267009`: a tarefa esta em execucao (`0x41301`)
-- `LastTaskResult = 0`: a ultima execucao terminou com sucesso
-- `LastTaskResult = 1`: houve falha na execucao
-- `LastTaskResult = 3221225786`: o processo foi interrompido (`0xC000013A`), normalmente por fechamento da janela ou `Ctrl+C`
-
-## Logs Do Agente
-
-O agente cria logs dentro de `C:\agente-local\logs`.
-
-Arquivos principais:
-
-- `task-launch.log`: registra como o `start_agent.ps1` iniciou o agente
-- `sync.log`: registra inicializacao, eventos do arquivo e sincronizacoes
-
-Comandos uteis:
-
-```powershell
-Get-Content C:\agente-local\logs\task-launch.log -Tail 30
-Get-Content C:\agente-local\logs\sync.log -Tail 30
-```
-
-## Sinais De Funcionamento Correto
-
-Considere o agente operacional quando houver:
-
-- tarefa `PainelTVSyncAgent` registrada com sucesso
-- `State = Running`
-- `LastTaskResult = 267009` enquanto estiver ativo
-- linhas recentes em `task-launch.log`
-- linhas recentes em `sync.log`
-- mensagens como `Sincronizacao concluida` no log
-
-Exemplo real de log saudavel:
-
-```text
-INFO Agente iniciado: arquivo=C:\SGLinx\TOLEDO\ITENSMGV.TXT api=https://ofertascaique.cloud/api/importar-precos
-INFO Debounce=10s Retry=60s
-INFO Alteracao detectada; aguardando debounce: FileModifiedEvent
-INFO Sincronizacao concluida: origem=FileModifiedEvent arquivo=ITENSMGV.TXT resposta=202
-```
-
-## Verificacao Apos Reiniciar O Windows
-
-Para confirmar a inicializacao automatica:
-
-1. Reinicie a maquina.
-2. Faca login com o mesmo usuario que instalou a tarefa.
-3. Aguarde de 10 a 20 segundos.
-4. Execute:
-
-```powershell
-Get-ScheduledTask -TaskName PainelTVSyncAgent | Select-Object TaskName,State
-Get-ScheduledTaskInfo -TaskName PainelTVSyncAgent | Format-List LastRunTime,LastTaskResult
-Get-Content C:\agente-local\logs\task-launch.log -Tail 20
-```
-
-Resultado esperado:
-
-- `State = Running`
-- `LastRunTime` atualizado para o horario do logon
-- `LastTaskResult = 267009`
-- log com nova linha de inicializacao
-
-## Solucao De Problemas
-
-### Python nao encontrado em um caminho executavel valido
-
-Valide:
-
-```powershell
-py --version
-where.exe py
-```
-
-Se o `py` responder, revise o arquivo `start_agent.ps1` e teste:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File C:\agente-local\start_agent.ps1
-```
-
-### Tarefa registrada, mas nao inicia
-
-Valide:
-
-```powershell
-Get-ScheduledTaskInfo -TaskName PainelTVSyncAgent | Format-List *
-Get-Content C:\agente-local\logs\task-launch.log -Tail 50
-```
-
-### Agente sobe, mas a API responde erro HTTP
-
-O agente pode estar funcionando corretamente, mas o endpoint rejeitar a requisicao. Nesse caso, consulte `sync.log` para verificar o codigo retornado pela API.
-
-### Janela do PowerShell fecha e o agente para
-
-Isso acontece apenas na execucao manual. Em operacao normal, o agente deve ser iniciado pela tarefa agendada.
-
-## Comandos Rapidos
-
-Instalar dependencias:
-
-```powershell
-cd C:\agente-local
-py -3 -m pip install -r .\requirements.txt
-```
-
-Testar agente manualmente:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File C:\agente-local\start_agent.ps1
-```
-
-Registrar tarefa:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File C:\agente-local\install_agent_task.ps1
-```
-
-Iniciar tarefa:
-
-```powershell
-Start-ScheduledTask -TaskName PainelTVSyncAgent
-```
-
-Consultar estado:
-
-```powershell
-Get-ScheduledTask -TaskName PainelTVSyncAgent | Select-Object TaskName,State
-Get-ScheduledTaskInfo -TaskName PainelTVSyncAgent | Format-List LastRunTime,LastTaskResult
-```
+* **O ícone está vermelho**:
+  - Abra a janela de status clicando no ícone.
+  - Verifique se o caminho do arquivo `ITENSMGV.TXT` existe e está acessível.
+  - Clique em "Testar Conexão" para verificar se a internet da loja está funcionando e se o token é válido.
+* **O arquivo de log apresenta "Token inválido (401)"**:
+  - Verifique o valor do campo `"token"` no `config.json`.
+* **Os preços não atualizam nas TVs**:
+  - Use o botão **"⚡ Sincronizar Agora"** na janela de status para realizar um teste forçado.
+  - Verifique na tela se o retorno foi `HTTP 200` ou `HTTP 202`.

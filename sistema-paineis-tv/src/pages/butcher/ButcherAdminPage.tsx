@@ -567,15 +567,14 @@ export const ButcherAdminPage: React.FC = () => {
     const startIndex = (currentPage - 1) * pageSize;
     return filteredProducts.slice(startIndex, startIndex + pageSize);
   }, [filteredProducts, currentPage, pageSize]);
-
-  return (
+  return (
     <ContainerLayout animation="fade">
       <div className="space-y-6">
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Administração do Açougue</h1>
-            <p className="text-gray-600 dark:text-gray-400">Gerencie produtos e configurações do painel do açougue</p>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Produtos</h1>
+            <p className="text-gray-600 dark:text-gray-400">Gerencie produtos e configurações dos painéis</p>
           </div>
           <div className="flex space-x-3">
             <Button onClick={() => setShowCreateModal(true)}>

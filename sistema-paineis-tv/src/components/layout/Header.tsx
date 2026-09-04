@@ -62,7 +62,7 @@ export function Header() {
     { name: 'Ações', href: '/acoes', icon: Zap },
     { name: 'Usuários', href: '/usuarios', icon: Users },
     { name: 'Departamentos', href: '/departamentos', icon: Building2 },
-    { name: 'Açougue Admin', href: '/acougue-admin', icon: ShoppingCart },
+    { name: 'Produtos', href: '/acougue-admin', icon: ShoppingCart },
     { name: 'Configurações', href: '/settings', icon: Settings },
   ];
 

@@ -44,10 +44,18 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
   const COLS = 5;
   const ROWS = 4;
 
+    const getProductNameFontSize = (name: string) => {
+    const len = (name || '').length;
+    if (len <= 10) return 'clamp(1.25rem, 2.6vw, 1.95rem)';
+    if (len <= 18) return 'clamp(1.15rem, 2.3vw, 1.65rem)';
+    if (len <= 26) return 'clamp(1.05rem, 2.0vw, 1.45rem)';
+    return 'clamp(0.95rem, 1.8vw, 1.3rem)';
+  };
+
   const getPriceFontSize = (priceText: string) => {
     const digits = priceText.replace(/[^0-9]/g, '').length;
-    const base = digits <= 3 ? 0.27 : (digits === 4 ? 0.24 : 0.21);
-    return `clamp(2rem, calc((100vw - 96px) / ${COLS} * ${base}), 4.8rem)`;
+    const base = digits <= 3 ? 0.30 : (digits === 4 ? 0.255 : 0.21);
+    return `clamp(2.0rem, calc((100vw - 80px) / ${COLS} * ${base}), 4.8rem)`;
   };
 
   useEffect(() => {
@@ -197,11 +205,11 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
   return (
     <AnimatedPage>
       <div 
-        className="min-h-screen text-white relative overflow-hidden"
-        style={{ ...backgroundStyle, paddingBottom: '2.5vh' }}
+        className="min-h-screen flex flex-col justify-between text-white relative overflow-hidden"
+        style={backgroundStyle}
       >
         {/* Header */}
-        <div className="relative z-10 p-3 sm:p-4 md:p-6">
+        <div className="relative z-10 p-3 sm:p-4 md:px-6 md:py-4 flex-shrink-0">
           <div className="flex justify-between items-start">
             <div className="animate-fade-in-up">
               <h1 className="font-bold text-black mb-2 text-shadow-lg animate-fade-in-up" style={{ fontSize: 'clamp(2rem, 4.5vw, 5rem)' }}>
@@ -236,7 +244,7 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
           </div>
         </div>
 
-        <div className="relative z-10 px-3 sm:px-4 md:px-6 pb-4">
+        <div className="relative z-10 px-3 sm:px-4 md:px-6 flex-1 flex flex-col justify-center my-auto pb-2">
             {products.length === 0 ? (
               <div className="text-center py-20 animate-fade-in">
                 <div className="text-4xl font-bold mb-4 animate-bounce">Nenhum produto disponível</div>
@@ -251,7 +259,7 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
                       return (
                         <div
                           key={`product-${product.id}`}
-                          className="backdrop-blur-sm rounded-2xl p-3 sm:p-4 shadow-2xl transform transition-all duration-500 border border-white/20 hover:shadow-3xl hover:scale-105 animate-fade-in-up group overflow-hidden flex flex-col"
+                          className="backdrop-blur-sm rounded-2xl px-1.5 py-2 sm:px-2.5 sm:py-2.5 shadow-2xl transform transition-all duration-500 border border-white/20 hover:shadow-3xl hover:scale-105 animate-fade-in-up group overflow-hidden flex flex-col justify-between"
                           style={{ 
                             animationDelay: `${index * 50}ms`,
                             animationFillMode: 'both',
@@ -259,32 +267,70 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
                           }}
                         >
 
-                          <h3 
-                            className="font-bold mb-2 leading-tight group-hover:scale-105 transition-all duration-300"
-                            style={{ fontSize: 'clamp(1rem, 3.5vw, 1.25rem)', color: productNameColor }}
-                          >
-                            {product.name.toUpperCase()}
-                          </h3>
+                          {/* Nome do Produto com tamanho de fonte ampliado */}
+                          <div className="min-h-[2.5em] flex items-center justify-center text-center px-1">
+                            <h3 
+                              className="font-black leading-tight tracking-tight line-clamp-2 w-full group-hover:scale-105 transition-all duration-300 drop-shadow-sm"
+                              style={{ fontSize: getProductNameFontSize(product.name), color: productNameColor }}
+                            >
+                              {product.name.toUpperCase()}
+                            </h3>
+                          </div>
 
-                          <div className="text-center w-full flex-1 flex flex-col justify-center">
+                          {/* Preço com escala ampliada */}
+                          <div className="text-center w-full flex-1 flex flex-col justify-center my-0.5">
                             {(() => {
                               const priceText = butcherService.formatPrice(product.price);
                               const fontSize = getPriceFontSize(priceText);
+                              
+                              // Formatação inteligente com centavos proporcionais
+                              const matchDetailed = priceText.match(/^([^\d]+)(\d+)[.,](\d{2})$/);
+                              
+                              if (matchDetailed) {
+                                const currency = matchDetailed[1].trim();
+                                const integerPart = matchDetailed[2];
+                                const decimalPart = matchDetailed[3];
+                                return (
+                                  <div 
+                                    className="leading-none font-black tabular-nums tracking-tighter flex items-baseline justify-center mx-auto drop-shadow-sm max-w-full overflow-visible"
+                                    style={{ color: priceColor, fontSize }}
+                                  >
+                                    {currency && (
+                                      <span
+                                        style={{
+                                          fontSize: '0.40em',
+                                          marginRight: '0.08em',
+                                          transform: 'translateY(-0.18em)',
+                                          fontWeight: 800
+                                        }}
+                                      >
+                                        {currency}
+                                      </span>
+                                    )}
+                                    <span>{integerPart}</span>
+                                    <span style={{ fontSize: '0.66em', marginLeft: '0.02em', fontWeight: 900 }}>
+                                      ,{decimalPart}
+                                    </span>
+                                  </div>
+                                );
+                              }
+
+                              // Fallback de segurança
                               const match = priceText.match(/^(\D+)(.+)$/);
                               const currency = match ? match[1].trim() : '';
                               const amount = match ? match[2].trim() : priceText;
                               return (
                                 <div 
-                                  className={`leading-none font-bold mb-1 tabular-nums tracking-tight whitespace-nowrap max-w-full mx-auto px-1`}
-                                  style={{ color: priceColor, fontSize, lineHeight: 1 }}
+                                  className="leading-none font-black tabular-nums tracking-tight whitespace-nowrap max-w-full mx-auto px-0.5 drop-shadow-sm flex items-baseline justify-center"
+                                  style={{ color: priceColor, fontSize }}
                                 >
                                   {currency && (
                                     <span
                                       style={{
-                                        fontSize: '0.45em',
+                                        fontSize: '0.40em',
                                         marginRight: '0.08em',
-                                        display: 'inline-block',
-                                        transform: 'translateY(-0.14em)'
+                                        transform: 'translateY(-0.16em)',
+                                        fontWeight: 800
                                       }}
                                     >
                                       {currency}
@@ -294,21 +340,20 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
                                 </div>
                               );
                             })()}
-                            <div className="text-gray-600 font-medium mt-0.5" style={{ fontSize: 'clamp(0.85rem, 1.6vw, 1.15rem)' }}>
+                            {/* 'POR KG' reduzido conforme solicitado */}
+                            <div className="text-gray-500 font-bold uppercase tracking-widest text-[0.72rem] sm:text-[0.82rem] mt-0.5 leading-tight">
                               por kg
                             </div>
                           </div>
 
-                          {/* Decoração animada */}
-                          <div className="mt-3 pt-3 border-t border-gray-200">
-                            <div className="flex justify-center">
-                              <div 
-                                className="w-12 h-0.5 rounded-full group-hover:w-16 transition-all duration-300"
-                                style={{ 
-                                  background: `linear-gradient(to right, ${colors.primary}, ${colors.accent})`
-                                }}
-                              ></div>
-                            </div>
+                          {/* Decoração animada reduzida/discreta */}
+                          <div className="mt-0.5 flex justify-center">
+                            <div 
+                              className="w-8 h-0.5 rounded-full group-hover:w-12 transition-all duration-300 opacity-60"
+                              style={{ 
+                                background: `linear-gradient(to right, ${colors.primary}, ${colors.accent})`
+                              }}
+                            ></div>
                           </div>
 
                           {/* Efeito de brilho no hover */}
@@ -340,16 +385,16 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
             )}
          </div>
 
-         {/* Footer */}
-         {config?.footer_text && (
-           <div className="absolute bottom-0 left-0 right-0 bg-black/50 backdrop-blur-sm p-3 sm:p-6 animate-fade-in-up">
-             <div className="text-center">
-               <p className="text-white font-medium animate-pulse-slow" style={{ fontSize: 'clamp(0.9rem, 3vw, 1.25rem)' }}>
-                 {config.footer_text}
-               </p>
-             </div>
-           </div>
-         )}
+          {/* Footer */}
+          {config?.footer_text && (
+            <div className="relative z-20 flex-shrink-0 bg-black/70 backdrop-blur-md py-2.5 px-4 sm:px-6 animate-fade-in-up border-t border-white/15 shadow-2xl">
+              <div className="text-center">
+                <p className="text-white font-semibold tracking-wide animate-pulse-slow" style={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.3rem)' }}>
+                  {config.footer_text}
+                </p>
+              </div>
+            </div>
+          )}
 
          {/* Animação de fundo aprimorada */}
          <div className="absolute inset-0 opacity-10 pointer-events-none">

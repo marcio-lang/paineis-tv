@@ -71,6 +71,22 @@ class ActionService {
     await api.delete(`/actions/${id}`);
   }
 
+  async bulkDeleteActions(ids: string[]): Promise<void> {
+    if (!ids || ids.length === 0) return;
+    try {
+      await api.post('/actions/bulk-delete', { action_ids: ids });
+    } catch (err) {
+      console.warn('Fallback para exclusão individual de ações:', err);
+      for (const id of ids) {
+        try {
+          await api.delete(`/actions/${id}`);
+        } catch (e) {
+          console.error(`Erro ao deletar ação ${id}:`, e);
+        }
+      }
+    }
+  }
+
   // Gerenciamento de Painéis da Ação
   async getActionPanels(actionId: string): Promise<Panel[]> {
     const response = await api.get(`/actions/${actionId}/panels`);

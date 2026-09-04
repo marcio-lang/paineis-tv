@@ -182,11 +182,11 @@ export const ButcherTVPage: React.FC = () => {
   return (
     <AnimatedPage>
       <div 
-        className="min-h-screen text-white relative overflow-hidden"
+        className="min-h-screen flex flex-col justify-between text-white relative overflow-hidden"
         style={backgroundStyle}
       >
         {/* Header */}
-        <div className="relative z-10 px-4 pt-4 pb-1">
+        <div className="relative z-10 px-4 pt-4 pb-1 flex-shrink-0">
           <div className="flex justify-between items-start">
             <div className="animate-fade-in-up">
               <h1 className="text-5xl font-bold text-black mb-2 text-shadow-lg animate-fade-in-up">
@@ -213,7 +213,7 @@ export const ButcherTVPage: React.FC = () => {
         </div>
 
         {/* Grid Posicional 6x4 */}
-        <div className="relative z-10 px-6 pb-4 -mt-2">
+        <div className="relative z-10 px-6 flex-1 flex flex-col justify-center my-auto pb-2">
             {products.length === 0 ? (
               <div className="text-center py-20 animate-fade-in">
                 <div className="text-4xl font-bold mb-4 animate-bounce">Nenhum produto disponível</div>
@@ -310,16 +310,16 @@ export const ButcherTVPage: React.FC = () => {
             )}
          </div>
 
-         {/* Footer */}
-         {config?.footer_text && (
-           <div className="absolute bottom-0 left-0 right-0 bg-black/50 backdrop-blur-sm p-6 animate-fade-in-up">
-             <div className="text-center">
-               <p className="text-xl text-white font-medium animate-pulse-slow">
-                 {config.footer_text}
-               </p>
-             </div>
-           </div>
-         )}
+          {/* Footer */}
+          {config?.footer_text && (
+            <div className="relative z-20 flex-shrink-0 bg-black/70 backdrop-blur-md py-2.5 px-6 animate-fade-in-up border-t border-white/15 shadow-2xl">
+              <div className="text-center">
+                <p className="text-xl text-white font-medium animate-pulse-slow">
+                  {config.footer_text}
+                </p>
+              </div>
+            </div>
+          )}
 
          {/* Animação de fundo aprimorada */}
          <div className="absolute inset-0 opacity-10 pointer-events-none">

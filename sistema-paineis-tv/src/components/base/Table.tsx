@@ -5,11 +5,11 @@ import { Button } from './Button';
 
 interface Column {
   key: string;
-  title?: string;
-  label?: string;
+  title?: ReactNode;
+  label?: ReactNode;
   sortable?: boolean;
   width?: string;
-  render?: (value: any, record: any) => ReactNode;
+  render?: (value: any, record?: any) => ReactNode;
 }
 
 interface TableProps {
@@ -195,9 +195,9 @@ export function Table({
               <tr
                 key={index}
                 className={cn(
-                  'transition-all duration-200 transform hover:scale-[1.01]',
-                  striped && index % 2 === 1 && 'bg-gray-50 dark:bg-gray-700',
-                  hoverable && 'hover:bg-blue-50 dark:hover:bg-gray-600 hover:shadow-sm cursor-pointer'
+                  'transition-colors duration-150',
+                  striped && index % 2 === 1 && 'bg-gray-50/70 dark:bg-gray-700/50',
+                  hoverable && 'hover:bg-blue-50/80 dark:hover:bg-gray-700 cursor-pointer'
                 )}
               >
                 {columns.map((column) => (
@@ -218,9 +218,9 @@ export function Table({
             <div
               key={index}
               className={cn(
-                'p-4 transition-all duration-300 transform hover:scale-[1.02]',
+                'p-4 transition-colors duration-200',
                 striped && index % 2 === 1 && 'bg-gray-50 dark:bg-gray-700',
-                hoverable && 'hover:bg-blue-50 dark:hover:bg-gray-600 hover:shadow-md cursor-pointer active:scale-[0.98]'
+                hoverable && 'hover:bg-blue-50 dark:hover:bg-gray-600 hover:shadow-md cursor-pointer'
               )}
             >
               {columns.map((column) => (
