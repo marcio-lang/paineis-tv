@@ -1,6 +1,4 @@
-
-import { ButtonHTMLAttributes } from 'react';
-import { cn } from '../../utils/cn';
+import React from 'react';
 import { ButtonSpinner } from './LoadingSpinner';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -22,40 +20,39 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const baseClasses = `
     inline-flex items-center justify-center font-medium rounded-lg
-    transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2
+    transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2
     disabled:opacity-50 disabled:cursor-not-allowed
-    btn-ripple hover-lift transform hover:scale-105 active:scale-95
-    focus-ring-animated
+    active:scale-95
   `;
 
   const variants = {
     primary: `
-      bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-xl
-      focus:ring-blue-500 hover-glow animate-bounce-in
+      bg-blue-600 hover:bg-blue-700 text-white shadow-sm hover:shadow-md
+      focus:ring-blue-500
     `,
     secondary: `
-      bg-gray-600 hover:bg-gray-700 text-white shadow-md hover:shadow-xl
-      focus:ring-gray-500 animate-bounce-in
+      bg-gray-600 hover:bg-gray-700 text-white shadow-sm hover:shadow-md
+      focus:ring-gray-500
     `,
     outline: `
-      border-2 border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500
+      border border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500
       text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700
-      focus:ring-gray-500 animate-bounce-in hover:shadow-md
+      focus:ring-gray-500
     `,
     ghost: `
       text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700
-      focus:ring-gray-500 animate-bounce-in hover:shadow-sm
+      focus:ring-gray-500
     `,
     danger: `
-      bg-red-600 hover:bg-red-700 text-white shadow-md hover:shadow-xl
-      focus:ring-red-500 hover-glow animate-bounce-in
-    `
+      bg-red-600 hover:bg-red-700 text-white shadow-sm hover:shadow-md
+      focus:ring-red-500
+    `,
   };
 
   const sizes = {
-    sm: 'px-3 py-2 text-sm',
+    sm: 'px-3 py-1.5 text-sm',
     md: 'px-4 py-2 text-sm',
-    lg: 'px-6 py-3 text-base'
+    lg: 'px-6 py-3 text-base',
   };
 
   return (
@@ -67,12 +64,14 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {loading ? (
-        <div className="flex items-center animate-pulse">
-          <ButtonSpinner className="mr-2" />
-          <span className="animate-typing">Carregando</span>
-        </div>
+        <span className="inline-flex items-center justify-center gap-2">
+          <ButtonSpinner />
+          <span>Carregando...</span>
+        </span>
       ) : (
-        <span className="relative z-10">{children}</span>
+        <span className="relative z-10 inline-flex items-center justify-center gap-2">
+          {children}
+        </span>
       )}
     </button>
   );

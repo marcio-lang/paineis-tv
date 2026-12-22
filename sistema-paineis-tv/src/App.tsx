@@ -1,11 +1,8 @@
-
-import { BrowserRouter } from 'react-router-dom';
-import { useRoutes } from 'react-router-dom';
+import { BrowserRouter, useRoutes } from 'react-router-dom';
 import routes from './router/config';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ColorProvider } from './contexts/ColorContext';
-import { ToastProvider } from './components/ui/Toast';
 import './i18n';
 
 function AppRoutes() {
@@ -19,9 +16,7 @@ function App() {
       <ThemeProvider>
         <ColorProvider>
           <AuthProvider>
-            <ToastProvider>
-              <AppRoutes />
-            </ToastProvider>
+            <AppRoutes />
           </AuthProvider>
         </ColorProvider>
       </ThemeProvider>

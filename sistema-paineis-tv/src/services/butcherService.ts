@@ -7,6 +7,8 @@ export interface ButcherProduct {
   price: number;
   position: number;
   is_active: boolean;
+  department_id?: string | null;
+  department_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -38,54 +40,21 @@ export interface UpdateButcherProductData {
 class ButcherService {
   // CRUD de Produtos
   async getProducts(): Promise<ButcherProduct[]> {
-    console.log('🔄 butcherService.getProducts: Iniciando requisição...');
-    try {
-      console.log('🌐 butcherService.getProducts: Fazendo GET /acougue/produtos');
-      const response = await api.get('/acougue/produtos');
-      console.log('📦 butcherService.getProducts: Resposta recebida:', response);
-      console.log('📊 butcherService.getProducts: Tipo da resposta:', typeof response);
-      console.log('📋 butcherService.getProducts: Array.isArray(response):', Array.isArray(response));
-      
-      // A resposta da API usando fetch é diretamente o array
-      const products = Array.isArray(response) ? response : [];
-      console.log('✅ butcherService.getProducts: Produtos processados:', products);
-      console.log('🔢 butcherService.getProducts: Quantidade de produtos:', products.length);
-      
-      return products;
-    } catch (error) {
-      console.error('❌ butcherService.getProducts: Erro na requisição:', error);
-      throw error;
-    }
+    const response = await api.get('/acougue/produtos');
+    return Array.isArray(response) ? response : [];
   }
 
   async getActiveProducts(): Promise<ButcherProduct[]> {
-    console.log('🔄 butcherService.getActiveProducts: Iniciando requisição...');
-    try {
-      console.log('🌐 butcherService.getActiveProducts: Fazendo GET /acougue/produtos/ativos');
-      const response = await api.get('/acougue/produtos/ativos');
-      console.log('📦 butcherService.getActiveProducts: Resposta recebida:', response);
-      console.log('📊 butcherService.getActiveProducts: Tipo da resposta:', typeof response);
-      console.log('📋 butcherService.getActiveProducts: Array.isArray(response):', Array.isArray(response));
-      
-      const products = Array.isArray(response) ? response : [];
-      console.log('✅ butcherService.getActiveProducts: Produtos processados:', products);
-      console.log('🔢 butcherService.getActiveProducts: Quantidade de produtos:', products.length);
-      
-      return products;
-    } catch (error) {
-      console.error('❌ butcherService.getActiveProducts: Erro na requisição:', error);
-      throw error;
-    }
+    const response = await api.get('/acougue/produtos/ativos');
+    return Array.isArray(response) ? response : [];
   }
 
   async createProduct(data: CreateButcherProductData): Promise<ButcherProduct> {
-    const response = await api.post('/acougue/produtos', data);
-    return response;
+    return api.post('/acougue/produtos', data);
   }
 
   async updateProduct(id: string, data: UpdateButcherProductData): Promise<ButcherProduct> {
-    const response = await api.put(`/acougue/produtos/${id}`, data);
-    return response;
+    return api.put(`/acougue/produtos/${id}`, data);
   }
 
   async deleteProduct(id: string): Promise<void> {
@@ -94,55 +63,41 @@ class ButcherService {
 
   // Configurações
   async getConfig(): Promise<ButcherConfig> {
-    const response = await api.get('/acougue/config');
-    return response;
+    return api.get('/acougue/config');
   }
 
   async updateConfig(data: Partial<ButcherConfig>): Promise<ButcherConfig> {
-    const response = await api.post('/acougue/config', data);
-    return response;
+    return api.post('/acougue/config', data);
   }
 
-
   // Import/Export
-  async exportData(): Promise<Blob> {
-    const response = await api.get('/acougue/export', {
-      responseType: 'blob',
-    });
-    return response;
+  async exportData(): Promise<any> {
+    return api.get('/acougue/export');
   }
 
   async exportDataTxt(): Promise<string> {
     const products = await this.getProducts();
     let textContent = '';
-    
+
     products.forEach(produto => {
-      // Converter preço para formato com zeros (compatível com regex)
       const precoStr = produto.price.toFixed(2);
       const precoLimpo = precoStr.replace('.', '');
       const precoFormatado = precoLimpo.padStart(4, '0') + '00';
       const nomeFormatado = produto.name.toUpperCase();
-      
-      // Usar código real do produto (garantir 10 dígitos)
       const codigo = produto.codigo.padStart(10, '0');
-      
       textContent += `${codigo}${precoFormatado}${nomeFormatado}kg\n`;
     });
-    
+
     return textContent;
   }
 
   async importData(data: any): Promise<{ message: string; imported_count: number }> {
-    const response = await api.post('/acougue/import-processed', data);
-    return response;
+    return api.post('/acougue/import-processed', data);
   }
 
   async clearData(): Promise<{ message: string }> {
-    const response = await api.delete('/acougue/produtos/clear-all');
-    return response;
+    return api.delete('/acougue/produtos/clear-all');
   }
-
-  // Utilitários
 
   // Validações
   validateProductData(data: CreateButcherProductData | UpdateButcherProductData): string[] {
@@ -163,7 +118,6 @@ class ButcherService {
     return errors;
   }
 
-
   // Formatação
   formatPrice(price: number): string {
     return new Intl.NumberFormat('pt-BR', {
@@ -174,7 +128,6 @@ class ButcherService {
 
   // Organização de produtos por posição
   organizeByPosition(products: ButcherProduct[]): ButcherProduct[] {
-    // Organizar produtos por posição para o grid 6x4 (24 posições)
     return products
       .filter(product => product.is_active)
       .sort((a, b) => a.position - b.position);
@@ -185,14 +138,13 @@ class ButcherService {
     const usedPositions = products
       .filter(p => p.is_active)
       .map(p => p.position);
-    
+
     const allPositions = Array.from({ length: 100 }, (_, i) => i + 1);
-    return allPositions.filter(pos => !usedPositions.includes(pos)).slice(0, 24); // Sugerir apenas as primeiras 24 livres
+    return allPositions.filter(pos => !usedPositions.includes(pos)).slice(0, 24);
   }
 
   // Estatísticas
   getProductStats(products: ButcherProduct[]) {
-    // Garantir que products seja sempre um array
     const safeProducts = products || [];
     const active = safeProducts.filter(p => p.is_active);
     const inactive = safeProducts.filter(p => !p.is_active);

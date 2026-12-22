@@ -6,13 +6,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import { 
   Home, 
   Users, 
-  FileText, 
-  Tag, 
-  DollarSign, 
   Settings, 
   Sun, 
   Moon, 
-  Bell, 
   ChevronDown, 
   Menu, 
   X,
@@ -28,7 +24,7 @@ export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { theme, setTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, logout, hasRole } = useAuth();
   const location = useLocation();
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -47,7 +43,7 @@ export function Header() {
   // Fechar menu mobile ao redimensionar
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth >= 768) {
+      if (window.innerWidth >= 1280) {
         setIsMenuOpen(false);
       }
     };
@@ -60,11 +56,11 @@ export function Header() {
     { name: 'Dashboard', href: '/', icon: Home },
     { name: 'Painéis', href: '/paineis', icon: Monitor },
     { name: 'Ações', href: '/acoes', icon: Zap },
-    { name: 'Usuários', href: '/usuarios', icon: Users },
+    { name: 'Usuários', href: '/usuarios', icon: Users, adminOnly: true },
     { name: 'Departamentos', href: '/departamentos', icon: Building2 },
     { name: 'Produtos', href: '/acougue-admin', icon: ShoppingCart },
     { name: 'Configurações', href: '/settings', icon: Settings },
-  ];
+  ].filter(item => !item.adminOnly || hasRole('admin'));
 
   const isActive = (path: string) => {
     if (path === '/') {
@@ -82,7 +78,7 @@ export function Header() {
   return (
     <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-40 backdrop-blur-sm bg-white/95 dark:bg-gray-800/95">
       <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex justify-between items-center h-16 gap-4">
           {/* Logo */}
           <div className="flex items-center flex-shrink-0">
             <Link 
@@ -94,10 +90,10 @@ export function Header() {
                 <Monitor className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
               <div className="hidden sm:block">
-                <span className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
+                <span className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white whitespace-nowrap">
                   Painéis TV
                 </span>
-                <div className="text-xs text-gray-500 dark:text-gray-400 -mt-1">
+                <div className="text-xs text-gray-500 dark:text-gray-400 -mt-1 whitespace-nowrap">
                   Sistema de Gestão
                 </div>
               </div>
@@ -108,7 +104,7 @@ export function Header() {
           </div>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center space-x-1">
+          <nav className="hidden xl:flex items-center space-x-1 min-w-0">
             {navigation.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
@@ -118,22 +114,22 @@ export function Header() {
                   key={item.name}
                   to={item.href}
                   className={`
-                    inline-flex items-center px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200
+                    inline-flex items-center px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all duration-200
                     ${active
                       ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 shadow-sm'
                       : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700/50'
                     }
                   `}
                 >
-                  <Icon className="w-4 h-4 mr-2" />
-                  <span className="hidden xl:inline">{item.name}</span>
+                  <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
+                  <span className="inline">{item.name}</span>
                 </Link>
               );
             })}
           </nav>
 
           {/* Right side */}
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-2 sm:space-x-3 flex-shrink-0">
             {/* Theme Toggle */}
             <button
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -145,12 +141,6 @@ export function Header() {
               ) : (
                 <Moon className="w-5 h-5" />
               )}
-            </button>
-
-            {/* Notifications - Hidden on mobile */}
-            <button className="hidden sm:flex p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-all duration-200 relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-pulse"></span>
             </button>
 
             {/* Profile Dropdown */}
@@ -221,7 +211,7 @@ export function Header() {
             {/* Mobile menu button */}
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="lg:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-all duration-200"
+              className="xl:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-all duration-200"
               aria-label="Menu de navegação"
             >
               {isMenuOpen ? (
@@ -235,7 +225,7 @@ export function Header() {
 
         {/* Mobile Navigation */}
         {isMenuOpen && (
-          <div className="lg:hidden py-4 border-t border-gray-200 dark:border-gray-700 animate-slide-in-down">
+          <div className="xl:hidden py-4 border-t border-gray-200 dark:border-gray-700 animate-slide-in-down">
             <nav className="space-y-1">
               {navigation.map((item) => {
                 const Icon = item.icon;
@@ -263,15 +253,6 @@ export function Header() {
                 );
               })}
             </nav>
-            
-            {/* Mobile Notifications */}
-            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <button className="flex items-center w-full px-3 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700/50 rounded-lg transition-colors">
-                <Bell className="w-5 h-5 mr-3" />
-                Notificações
-                <span className="ml-auto w-2 h-2 bg-red-500 rounded-full"></span>
-              </button>
-            </div>
           </div>
         )}
       </div>

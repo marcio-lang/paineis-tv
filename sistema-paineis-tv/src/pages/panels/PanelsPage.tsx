@@ -10,14 +10,12 @@ import { panelService } from '../../services/panelService';
 import type { Panel, CreatePanelData, UpdatePanelData, MediaFile } from '../../services/panelService';
 
 export const PanelsPage: React.FC = () => {
-  console.log('🔥 PanelsPage: Componente renderizado - VERSÃO ATUALIZADA');
   
   const [panels, setPanels] = useState<Panel[]>([]);
   const [filteredPanels, setFilteredPanels] = useState<Panel[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   
-  console.log('🔧 PanelsPage: Estados inicializados');
   
   // Modais
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -36,19 +34,13 @@ export const PanelsPage: React.FC = () => {
   const [panelMedia, setPanelMedia] = useState<MediaFile[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
 
-  console.log('🔧 PanelsPage: Todos os estados inicializados');
 
   // Carregar painéis
   const loadPanels = useCallback(async () => {
     try {
       setLoading(true);
-      console.log('🚀 PanelsPage: Iniciando carregamento dos painéis...');
       const data = await panelService.getPanels();
-      console.log('📊 PanelsPage: Dados recebidos:', data);
-      console.log('🔍 PanelsPage: Tipo dos dados:', typeof data);
-      console.log('📋 PanelsPage: É array?', Array.isArray(data));
       if (data && data.length > 0) {
-        console.log('🎯 PanelsPage: Primeiro painel:', data[0]);
       }
       setPanels(data);
       setFilteredPanels(data);
@@ -60,22 +52,14 @@ export const PanelsPage: React.FC = () => {
     }
   }, []);
 
-  console.log('🔧 PanelsPage: Função loadPanels definida');
 
   // useEffect para carregar painéis - MOVIDO PARA CIMA
-  console.log('🔧 PanelsPage: Definindo useEffect...');
   useEffect(() => {
-    console.log('🔥 useEffect: EXECUTANDO! - VERSÃO ATUALIZADA');
-    console.log('🔥 useEffect: Chamando loadPanels...');
     loadPanels();
-    console.log('🔥 useEffect: loadPanels chamado!');
   }, [loadPanels]);
-  console.log('🔧 PanelsPage: useEffect definido com sucesso');
 
   // Filtrar painéis
   useEffect(() => {
-    console.log('Filtrando painéis. Termo de busca:', searchTerm);
-    console.log('Painéis antes do filtro:', panels?.length || 0);
     
     if (!searchTerm) {
       setFilteredPanels(panels || []);
@@ -87,7 +71,6 @@ export const PanelsPage: React.FC = () => {
       setFilteredPanels(filtered);
     }
     
-    console.log('Painéis após filtro:', filteredPanels?.length || 0);
   }, [panels, searchTerm]);
 
   // Carregar mídia do painel
@@ -103,16 +86,13 @@ export const PanelsPage: React.FC = () => {
 
   // Criar painel
   const handleCreate = async () => {
-    console.log('Tentando criar painel:', createForm);
     const errors = panelService.validatePanelData(createForm);
     if (errors.length > 0) {
-      console.log('Erros de validação:', errors);
       errors.forEach(error => toast.error(error));
       return;
     }
 
     try {
-      console.log('Criando painel com dados:', createForm);
       await panelService.createPanel(createForm);
       toast.success('Painel criado com sucesso!');
       setShowCreateModal(false);
@@ -128,12 +108,9 @@ export const PanelsPage: React.FC = () => {
   const handleEdit = async () => {
     if (!selectedPanel) return;
     
-    console.log('Tentando editar painel:', selectedPanel);
-    console.log('Dados de edição:', editForm);
 
     const errors = panelService.validatePanelData(editForm);
     if (errors.length > 0) {
-      console.log('Erros de validação na edição:', errors);
       errors.forEach(error => toast.error(error));
       return;
     }
@@ -153,14 +130,11 @@ export const PanelsPage: React.FC = () => {
 
   // Deletar painel
   const handleDelete = async (panel: Panel) => {
-    console.log('Tentando deletar painel:', panel);
     if (!confirm(`Tem certeza que deseja deletar o painel "${panel.name}"?`)) {
-      console.log('Deleção cancelada pelo usuário');
       return;
     }
 
     try {
-      console.log('Deletando painel com ID:', panel.id);
       await panelService.deletePanel(panel.id);
       toast.success('Painel deletado com sucesso!');
       loadPanels();
@@ -226,7 +200,6 @@ export const PanelsPage: React.FC = () => {
       return;
     }
 
-    console.log('Abrindo modal de edição para painel:', panel);
     setSelectedPanel(panel);
     setEditForm({
       name: panel.name,
@@ -244,9 +217,7 @@ export const PanelsPage: React.FC = () => {
 
   // Visualizar painel
   const viewPanel = (panel: Panel) => {
-    console.log('Visualizando painel:', panel);
     const url = `/p/${panel.fixed_url}`;
-    console.log('URL do player:', url);
     window.open(url, '_blank');
   };
 

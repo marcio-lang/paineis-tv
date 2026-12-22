@@ -47,12 +47,12 @@ export default function LoginPage() {
       
       const params = new URLSearchParams(location.search);
       const returnTo = params.get('returnTo');
+      const safeReturnTo =
+        returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')
+          ? returnTo
+          : '/';
       setTimeout(() => {
-        if (returnTo) {
-          navigate(returnTo);
-        } else {
-          navigate('/');
-        }
+        navigate(safeReturnTo);
       }, 100);
       
     } catch (error) {

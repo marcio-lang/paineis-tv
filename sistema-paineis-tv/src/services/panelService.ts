@@ -90,10 +90,8 @@ class PanelService {
   
   // Obter todos os painéis
   async getPanels(): Promise<Panel[]> {
-    console.log('🔄 panelService.getPanels: Iniciando requisição...');
     try {
       const response = await api.get('/panels');
-      console.log('📦 panelService.getPanels: Resposta recebida:', response);
       return Array.isArray(response) ? response : [];
     } catch (error) {
       console.error('❌ panelService.getPanels: Erro na requisição:', error);
@@ -103,10 +101,8 @@ class PanelService {
 
   // Criar novo painel
   async createPanel(data: CreatePanelData): Promise<Panel> {
-    console.log('🔄 panelService.createPanel: Iniciando requisição...', data);
     try {
       const response = await api.post('/panels', data);
-      console.log('📦 panelService.createPanel: Resposta recebida:', response);
       return response;
     } catch (error) {
       console.error('❌ panelService.createPanel: Erro na requisição:', error);
@@ -116,10 +112,8 @@ class PanelService {
 
   // Atualizar painel
   async updatePanel(id: string, data: UpdatePanelData): Promise<Panel> {
-    console.log(`🔄 panelService.updatePanel: Iniciando requisição para painel ${id}...`, data);
     try {
       const response = await api.put(`/panels/${id}`, data);
-      console.log('📦 panelService.updatePanel: Resposta recebida:', response);
       return response;
     } catch (error) {
       console.error('❌ panelService.updatePanel: Erro na requisição:', error);
@@ -129,10 +123,8 @@ class PanelService {
 
   // Deletar painel
   async deletePanel(id: string): Promise<void> {
-    console.log(`🔄 panelService.deletePanel: Iniciando requisição para painel ${id}...`);
     try {
       await api.delete(`/panels/${id}`);
-      console.log('✅ panelService.deletePanel: Painel deletado com sucesso');
     } catch (error) {
       console.error('❌ panelService.deletePanel: Erro na requisição:', error);
       throw error;
@@ -141,10 +133,8 @@ class PanelService {
 
   // Obter mídia do painel
   async getPanelMedia(panelId: string): Promise<MediaFile[]> {
-    console.log(`🔄 panelService.getPanelMedia: Iniciando requisição para painel ${panelId}...`);
     try {
       const response = await api.get(`/panels/${panelId}/media`);
-      console.log('📦 panelService.getPanelMedia: Resposta recebida:', response);
       return Array.isArray(response) ? response : [];
     } catch (error) {
       console.error('❌ panelService.getPanelMedia: Erro na requisição:', error);
@@ -154,13 +144,11 @@ class PanelService {
 
   // Upload de mídia para painel
   async uploadPanelMedia(panelId: string, file: File): Promise<MediaFile> {
-    console.log(`🔄 panelService.uploadPanelMedia: Iniciando upload para painel ${panelId}...`);
     try {
       const formData = new FormData();
       formData.append('file', file);
       
       const response = await api.upload(`/panels/${panelId}/media`, formData);
-      console.log('📦 panelService.uploadPanelMedia: Resposta recebida:', response);
       return response;
     } catch (error) {
       console.error('❌ panelService.uploadPanelMedia: Erro na requisição:', error);
@@ -170,10 +158,8 @@ class PanelService {
 
   // Deletar mídia do painel
   async deletePanelMedia(mediaId: string): Promise<void> {
-    console.log(`🔄 panelService.deletePanelMedia: Iniciando requisição para mídia ${mediaId}...`);
     try {
       await api.delete(`/media/${mediaId}`);
-      console.log('✅ panelService.deletePanelMedia: Mídia deletada com sucesso');
     } catch (error) {
       console.error('❌ panelService.deletePanelMedia: Erro na requisição:', error);
       throw error;
@@ -191,10 +177,8 @@ class PanelService {
   
   // Obter todos os departamentos
   async getDepartments(): Promise<Department[]> {
-    console.log('🔄 panelService.getDepartments: Iniciando requisição...');
     try {
       const response = await api.get('/departments');
-      console.log('📦 panelService.getDepartments: Resposta recebida:', response);
       return Array.isArray(response) ? response : [];
     } catch (error) {
       console.error('❌ panelService.getDepartments: Erro na requisição:', error);
@@ -204,10 +188,8 @@ class PanelService {
 
   // Obter painéis de um departamento
   async getDepartmentPanels(departmentId: string): Promise<DepartmentPanel[]> {
-    console.log(`🔄 panelService.getDepartmentPanels: Iniciando requisição para departamento ${departmentId}...`);
     try {
       const response = await api.get(`/departments/${departmentId}/panels`);
-      console.log('📦 panelService.getDepartmentPanels: Resposta recebida:', response);
       return Array.isArray(response) ? response : [];
     } catch (error) {
       console.error('❌ panelService.getDepartmentPanels: Erro na requisição:', error);
@@ -217,10 +199,8 @@ class PanelService {
 
   // Visualizar painel específico (para TV)
   async viewPanel(departmentId: string, panelId: string): Promise<PanelViewData> {
-    console.log(`🔄 panelService.viewPanel: Iniciando requisição para painel ${panelId} do departamento ${departmentId}...`);
     try {
       const response = await api.get(`/departments/${departmentId}/panels/${panelId}/view`);
-      console.log('📦 panelService.viewPanel: Resposta recebida:', response);
       return response;
     } catch (error) {
       console.error('❌ panelService.viewPanel: Erro na requisição:', error);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatedPage } from '../ui/AnimatedPage';
 import { butcherService } from '../../services/butcherService';
+import { TVClock } from './TVClock';
 
 interface Product {
   id: string;
@@ -38,7 +39,6 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
   department,
   loading = false
 }) => {
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [pageIndex, setPageIndex] = useState(0);
   const PAGE_SIZE = 20;
   const COLS = 5;
@@ -65,16 +65,17 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
     }
   }, []);
 
-  // Atualizar horário a cada segundo
   useEffect(() => {
-    const timeInterval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    
-    return () => {
-      clearInterval(timeInterval);
-    };
-  }, []);
+    setPageIndex(0);
+  }, [products.length]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+      setPageIndex(prev => (prev + 1) % totalPages);
+    }, Math.max(1, Number(config?.polling_interval ?? 6) || 6) * 1000);
+    return () => window.clearInterval(interval);
+  }, [products.length, config?.polling_interval]);
 
   const createPagedGrid = (page: number) => {
     const sorted = [...products].sort((a, b) => {
@@ -190,18 +191,6 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
     background: colors.gradient
   } as React.CSSProperties;
 
-  useEffect(() => {
-    setPageIndex(0);
-  }, [products.length]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
-      setPageIndex(prev => (prev + 1) % totalPages);
-    }, Math.max(1, Number(config?.polling_interval ?? 6) || 6) * 1000);
-    return () => clearInterval(interval);
-  }, [products.length, config?.polling_interval]);
-
   return (
     <AnimatedPage>
       <div 
@@ -212,35 +201,26 @@ export const StandardTVPanel: React.FC<StandardTVPanelProps> = ({
         <div className="relative z-10 p-3 sm:p-4 md:px-6 md:py-4 flex-shrink-0">
           <div className="flex justify-between items-start">
             <div className="animate-fade-in-up">
-              <h1 className="font-bold text-black mb-2 text-shadow-lg animate-fade-in-up" style={{ fontSize: 'clamp(2rem, 4.5vw, 5rem)' }}>
+              <h1 className="font-bold text-white mb-2 text-shadow-lg drop-shadow animate-fade-in-up" style={{ fontSize: 'clamp(2rem, 4.5vw, 5rem)' }}>
                 {config?.title || department.name.toUpperCase()}
               </h1>
               {(() => {
                 const subtitle = (config?.subtitle || '').trim();
                 const shouldShow = subtitle && subtitle.toLowerCase() !== 'produtos selecionados';
                 return shouldShow ? (
-                  <p className="text-black/80 font-medium animate-fade-in-up" style={{ animationDelay: '0.2s', fontSize: 'clamp(1rem, 2.2vw, 1.75rem)' }}>
+                  <p className="text-white/90 font-medium drop-shadow animate-fade-in-up" style={{ animationDelay: '0.2s', fontSize: 'clamp(1rem, 2.2vw, 1.75rem)' }}>
                     {subtitle}
                   </p>
                 ) : null;
               })()}
             </div>
-            <div className="text-right animate-fade-in-down">
-              <div className="font-bold mb-1 tabular-nums text-black" style={{ fontSize: 'clamp(1.25rem, 3.5vw, 2.5rem)' }}>
-                {currentTime.toLocaleTimeString('pt-BR', { 
-                  hour: '2-digit', 
-                  minute: '2-digit' 
-                })}
-              </div>
-              <div className="text-black" style={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.25rem)' }}>
-                {currentTime.toLocaleDateString('pt-BR', { 
-                  weekday: 'long',
-                  day: '2-digit',
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </div>
-            </div>
+            <TVClock
+              containerClassName="text-right animate-fade-in-down"
+              timeClassName="font-bold mb-1 tabular-nums text-white drop-shadow"
+              dateClassName="text-white/90 drop-shadow"
+              timeStyle={{ fontSize: 'clamp(1.25rem, 3.5vw, 2.5rem)' }}
+              dateStyle={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.25rem)' }}
+            />
           </div>
         </div>
 

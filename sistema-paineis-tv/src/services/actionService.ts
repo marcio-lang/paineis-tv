@@ -29,18 +29,9 @@ class ActionService {
   }
 
   async createAction(data: CreateActionData): Promise<Action> {
-    console.log('=== DEBUG actionService.createAction ===');
-    console.log('Dados recebidos no service:', data);
-    console.log('URL completa:', '/actions');
     
     try {
-      console.log('Fazendo requisição POST para /actions...');
       const response = await api.post('/actions', data);
-      console.log('Resposta HTTP recebida:', response);
-      console.log('Tipo da resposta:', typeof response);
-      console.log('response é null?', response === null);
-      console.log('response é undefined?', response === undefined);
-      console.log('Conteúdo de response:', JSON.stringify(response, null, 2));
       
       // O api.post já retorna os dados diretamente, não response.data
       return response;

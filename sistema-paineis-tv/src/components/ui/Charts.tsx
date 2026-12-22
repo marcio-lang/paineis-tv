@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { 
   AreaChart, 
   Area, 
@@ -64,7 +64,8 @@ export const AreaChartComponent: React.FC<ChartProps & {
   gradient = true,
   strokeWidth = 2
 }) => {
-  const gradientId = `gradient-${dataKey}`;
+  const reactId = useId();
+  const gradientId = `gradient-${dataKey}-${reactId.replace(/:/g, '')}`;
   
   return (
     <div className={`w-full ${className}`}>
@@ -371,6 +372,7 @@ export const DonutChart: React.FC<ChartProps & {
   centerValue
 }) => {
   const total = data.reduce((sum, item) => sum + item[dataKey], 0);
+  const displayCenterValue = centerValue ?? total.toLocaleString('pt-BR');
 
   return (
     <div className={`w-full ${className} relative`}>
@@ -384,6 +386,7 @@ export const DonutChart: React.FC<ChartProps & {
             outerRadius={100}
             paddingAngle={2}
             dataKey={dataKey}
+            nameKey={nameKey}
             animationDuration={animate ? 1000 : 0}
             animationEasing="ease-out"
           >
@@ -392,16 +395,17 @@ export const DonutChart: React.FC<ChartProps & {
             ))}
           </Pie>
           <Tooltip content={<CustomTooltip />} />
+          <Legend />
         </PieChart>
       </ResponsiveContainer>
       
       {/* Center Label */}
-      {(centerLabel || centerValue) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      {(centerLabel || displayCenterValue) && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-6">
           <div className="text-center">
-            {centerValue && (
+            {displayCenterValue && (
               <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                {centerValue}
+                {displayCenterValue}
               </div>
             )}
             {centerLabel && (

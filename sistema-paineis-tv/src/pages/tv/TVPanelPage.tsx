@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { panelService } from '../../services/panelService';
-import type { PanelViewData, PanelProduct } from '../../services/panelService';
+import type { PanelViewData } from '../../services/panelService';
 import { AnimatedPage } from '../../components/ui/AnimatedPage';
+import { TVClock } from '../../components/tv/TVClock';
 
 export const TVPanelPage: React.FC = () => {
   const { departmentId, panelId } = useParams<{ departmentId: string; panelId: string }>();
@@ -11,7 +12,10 @@ export const TVPanelPage: React.FC = () => {
   const [panelData, setPanelData] = useState<PanelViewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isOffline, setIsOffline] = useState(false);
+
+  const inFlightRef = useRef(false);
+  const hasLoadedRef = useRef(false);
   
   // Entrar em fullscreen automaticamente
   const enterFullscreen = () => {
@@ -26,62 +30,68 @@ export const TVPanelPage: React.FC = () => {
   };
 
   // Carregar dados do painel
-  const loadPanelData = async () => {
+  const loadPanelData = useCallback(async (silent = false) => {
     if (!departmentId || !panelId) {
       setError('Parâmetros de departamento e painel são obrigatórios');
       setLoading(false);
       return;
     }
 
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+
     try {
-      console.log(`🔄 TVPanelPage: Carregando painel ${panelId} do departamento ${departmentId}...`);
-      setLoading(true);
-      setError(null);
+      if (!silent && !hasLoadedRef.current) {
+        setLoading(true);
+        setError(null);
+      }
       
       const data = await panelService.viewPanel(departmentId, panelId);
-      console.log('📦 TVPanelPage: Dados do painel recebidos:', data);
-      
+      hasLoadedRef.current = true;
       setPanelData(data);
+      setError(null);
+      setIsOffline(false);
     } catch (error: any) {
       console.error('❌ TVPanelPage: Erro ao carregar painel:', error);
-      setError(error.message || 'Erro ao carregar dados do painel');
+      if (hasLoadedRef.current) {
+        setIsOffline(true);
+      } else {
+        setError(error.message || 'Erro ao carregar dados do painel');
+      }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  };
+  }, [departmentId, panelId]);
+
+  const pollingSeconds = Math.max(5, Number(panelData?.config?.polling_interval ?? 10) || 10);
 
   useEffect(() => {
-    loadPanelData();
+    hasLoadedRef.current = false;
+    loadPanelData(false);
     
     // Entrar em fullscreen após carregar
-    const fullscreenTimer = setTimeout(() => {
+    const fullscreenTimer = window.setTimeout(() => {
       enterFullscreen();
     }, 1000);
     
-    // Atualizar horário a cada segundo
-    const timeInterval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    
     return () => {
-      clearTimeout(fullscreenTimer);
-      clearInterval(timeInterval);
+      window.clearTimeout(fullscreenTimer);
     };
-  }, [departmentId, panelId]);
+  }, [loadPanelData]);
 
-  // Configurar polling baseado na config do painel
+  // Configurar polling baseado no intervalo primitivo da config do painel
   useEffect(() => {
-    if (!panelData?.config) return;
+    if (!departmentId || !panelId) return;
     
-    // Configurar polling para recarregar dados
-    const pollingInterval = setInterval(() => {
-      loadPanelData();
-    }, (panelData.config.polling_interval || 10) * 1000);
+    const pollingInterval = window.setInterval(() => {
+      loadPanelData(true);
+    }, pollingSeconds * 1000);
     
     return () => {
-      clearInterval(pollingInterval);
+      window.clearInterval(pollingInterval);
     };
-  }, [panelData?.config]);
+  }, [departmentId, panelId, pollingSeconds, loadPanelData]);
 
   // Criar grid posicional 6x4
   const createPositionalGrid = () => {
@@ -153,35 +163,29 @@ export const TVPanelPage: React.FC = () => {
         className="min-h-screen flex flex-col justify-between text-white relative overflow-hidden"
         style={backgroundStyle}
       >
+        {isOffline && (
+          <div className="fixed top-3 right-3 z-50 rounded-full bg-amber-600/90 text-white text-xs font-medium px-3 py-1 shadow-lg">
+            Sem conexão — tentando reconectar...
+          </div>
+        )}
         {/* Header */}
         <div className="relative z-10 px-6 py-4 flex-shrink-0">
           <div className="flex justify-between items-start">
             <div className="animate-fade-in-up">
-              <h1 className="text-6xl font-bold text-black mb-2 text-shadow-lg animate-fade-in-up">
+              <h1 className="text-6xl font-bold text-white mb-2 text-shadow-lg drop-shadow animate-fade-in-up">
                 {config.title || panel.title || department.name.toUpperCase()}
               </h1>
               {config.subtitle && (
-                <h2 className="text-3xl font-medium text-black/80 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+                <h2 className="text-3xl font-medium text-white/90 drop-shadow animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
                   {config.subtitle}
                 </h2>
               )}
             </div>
-            <div className="text-right animate-fade-in-down">
-              <div className="text-3xl font-bold mb-1 tabular-nums text-black">
-                {currentTime.toLocaleTimeString('pt-BR', { 
-                  hour: '2-digit', 
-                  minute: '2-digit' 
-                })}
-              </div>
-              <div className="text-lg text-black">
-                {currentTime.toLocaleDateString('pt-BR', { 
-                  weekday: 'long',
-                  day: '2-digit',
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </div>
-            </div>
+            <TVClock
+              containerClassName="text-right animate-fade-in-down"
+              timeClassName="text-3xl font-bold mb-1 tabular-nums text-white drop-shadow"
+              dateClassName="text-lg text-white/90 drop-shadow"
+            />
           </div>
         </div>
 

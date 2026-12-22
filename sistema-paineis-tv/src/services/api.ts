@@ -58,15 +58,12 @@ async function apiRequest<T>(
   };
 
   try {
-    console.log('🌐 API Request:', { url, method: config.method });
     const response = await fetch(url, config);
-    console.log('📡 API Response:', { status: response.status, statusText: response.statusText, url });
     
     // PRIMEIRO: Verificar status 204 (No Content) antes de qualquer outra operação
 
 
     if (response.status === 204) {
-      console.log('✅ API: Status 204 - No Content');
       return null as T;
     }
     
@@ -118,17 +115,13 @@ async function apiRequest<T>(
     // QUARTO: Para outros status de sucesso, tentar fazer parse JSON
     try {
       const contentType = response.headers.get('content-type');
-      console.log('📋 API: Content-Type:', contentType);
       if (contentType && contentType.includes('application/json')) {
         const text = await response.text();
-        console.log('📄 API: Response text length:', text?.length);
         if (text && text.trim()) {
           const parsed = JSON.parse(text);
-          console.log('✅ API: JSON parsed successfully:', parsed);
           return parsed;
         }
       }
-      console.log('⚠️ API: Retornando null - sem conteúdo JSON');
       return null as T;
     } catch (error) {
       console.error('❌ API: Erro ao fazer parse JSON:', error);
@@ -137,6 +130,10 @@ async function apiRequest<T>(
     }
   } catch (error) {
     if (error instanceof ApiError) {
+      throw error;
+    }
+
+    if (error instanceof DOMException && error.name === 'AbortError') {
       throw error;
     }
     
@@ -150,8 +147,8 @@ async function apiRequest<T>(
 
 // Métodos HTTP
 export const api = {
-  get: <T>(endpoint: string) => 
-    apiRequest<T>(endpoint, { method: 'GET' }),
+  get: <T>(endpoint: string, options?: { signal?: AbortSignal }) => 
+    apiRequest<T>(endpoint, { method: 'GET', signal: options?.signal }),
 
   post: <T>(endpoint: string, data?: any) =>
     apiRequest<T>(endpoint, {

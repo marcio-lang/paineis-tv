@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { butcherService } from '../../services/butcherService';
 import type { ButcherProduct, ButcherConfig } from '../../services/butcherService';
 import { departmentService } from '../../services/departmentService';
-import { AnimatedPage, StaggeredAnimation } from '../../components/ui/AnimatedPage';
+import { AnimatedPage } from '../../components/ui/AnimatedPage';
+import { TVClock } from '../../components/tv/TVClock';
 
 export const ButcherTVPage: React.FC = () => {
   const [products, setProducts] = useState<ButcherProduct[]>([]);
   const [config, setConfig] = useState<ButcherConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isOffline, setIsOffline] = useState(false);
+
+  const inFlightRef = useRef(false);
+  const hasLoadedRef = useRef(false);
   
   // Entrar em fullscreen automaticamente
   const enterFullscreen = () => {
@@ -23,9 +27,14 @@ export const ButcherTVPage: React.FC = () => {
   };
 
   // Carregar dados
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+
     try {
-      setLoading(true);
+      if (!silent && !hasLoadedRef.current) {
+        setLoading(true);
+      }
       const departments = await departmentService.getDepartments();
       const acougue = Array.isArray(departments) ? departments.find(d => d.code === 'ACG') : null;
       if (acougue) {
@@ -71,6 +80,7 @@ export const ButcherTVPage: React.FC = () => {
             }
           }
           const organizedProducts = butcherService.organizeByPosition(filtered);
+          hasLoadedRef.current = true;
           setProducts(organizedProducts);
           const cfg: ButcherConfig = {
             polling_interval: viewData?.config?.polling_interval ?? defaultPanel.polling_interval,
@@ -78,6 +88,7 @@ export const ButcherTVPage: React.FC = () => {
             footer_text: viewData?.config?.footer_text ?? defaultPanel.footer_text
           };
           setConfig(cfg);
+          setIsOffline(false);
           return;
         }
       }
@@ -86,57 +97,59 @@ export const ButcherTVPage: React.FC = () => {
         butcherService.getConfig()
       ]);
       const organizedProducts = butcherService.organizeByPosition(productsData || []);
+      hasLoadedRef.current = true;
       setProducts(organizedProducts);
       setConfig(configData);
-    } catch (error) {
+      setIsOffline(false);
+    } catch {
       try {
         const [productsData, configData] = await Promise.all([
           butcherService.getActiveProducts(),
           butcherService.getConfig()
         ]);
         const organizedProducts = butcherService.organizeByPosition(productsData || []);
+        hasLoadedRef.current = true;
         setProducts(organizedProducts);
         setConfig(configData);
+        setIsOffline(false);
       } catch (err) {
         console.error('Erro ao carregar dados do painel do açougue', err);
+        if (hasLoadedRef.current) {
+          setIsOffline(true);
+        }
       }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  };
+  }, []);
+
+  const pollingSeconds = Math.max(5, Number(config?.polling_interval ?? 10) || 10);
 
   useEffect(() => {
-    loadData();
+    hasLoadedRef.current = false;
+    loadData(false);
     
     // Entrar em fullscreen após carregar
-    const fullscreenTimer = setTimeout(() => {
+    const fullscreenTimer = window.setTimeout(() => {
       enterFullscreen();
     }, 1000);
     
-    // Atualizar horário a cada segundo
-    const timeInterval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    
     return () => {
-      clearTimeout(fullscreenTimer);
-      clearInterval(timeInterval);
+      window.clearTimeout(fullscreenTimer);
     };
-  }, []);
+  }, [loadData]);
 
-  // Configurar polling baseado na config
+  // Configurar polling baseado no valor primitivo do intervalo
   useEffect(() => {
-    if (!config) return;
-    
-    // Configurar polling para recarregar dados
-    const pollingInterval = setInterval(() => {
-      loadData();
-    }, (config.polling_interval || 10) * 1000);
+    const pollingInterval = window.setInterval(() => {
+      loadData(true);
+    }, pollingSeconds * 1000);
     
     return () => {
-      clearInterval(pollingInterval);
+      window.clearInterval(pollingInterval);
     };
-  }, [config]);
+  }, [pollingSeconds, loadData]);
 
   // Criar grid 6x4 com produtos nas posições corretas
   const createPositionalGrid = () => {
@@ -172,8 +185,6 @@ export const ButcherTVPage: React.FC = () => {
   }
 
   const gridProducts = createPositionalGrid();
-  console.log('🔍 ButcherTVPage: Grid criado:', gridProducts.length, 'slots');
-  console.log('🔍 ButcherTVPage: Produtos no grid:', gridProducts.filter(p => p !== null).length);
   // Removido uso de imagem de fundo inexistente; usar apenas gradiente fixo
   const backgroundStyle = {
     background: 'linear-gradient(135deg, #dc2626 0%, #991b1b 100%)'
@@ -185,30 +196,24 @@ export const ButcherTVPage: React.FC = () => {
         className="min-h-screen flex flex-col justify-between text-white relative overflow-hidden"
         style={backgroundStyle}
       >
+        {isOffline && (
+          <div className="fixed top-3 right-3 z-50 rounded-full bg-amber-600/90 text-white text-xs font-medium px-3 py-1 shadow-lg">
+            Sem conexão — tentando reconectar...
+          </div>
+        )}
         {/* Header */}
         <div className="relative z-10 px-4 pt-4 pb-1 flex-shrink-0">
           <div className="flex justify-between items-start">
             <div className="animate-fade-in-up">
-              <h1 className="text-5xl font-bold text-black mb-2 text-shadow-lg animate-fade-in-up">
+              <h1 className="text-5xl font-bold text-white mb-2 text-shadow-lg drop-shadow animate-fade-in-up">
                 {config?.title || 'AÇOUGUE PREMIUM'}
               </h1>
             </div>
-            <div className="text-right animate-fade-in-down">
-              <div className="text-3xl font-bold mb-1 tabular-nums text-black">
-                {currentTime.toLocaleTimeString('pt-BR', { 
-                  hour: '2-digit', 
-                  minute: '2-digit' 
-                })}
-              </div>
-              <div className="text-lg text-black">
-                {currentTime.toLocaleDateString('pt-BR', { 
-                  weekday: 'long',
-                  day: '2-digit',
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </div>
-            </div>
+            <TVClock
+              containerClassName="text-right animate-fade-in-down"
+              timeClassName="text-3xl font-bold mb-1 tabular-nums text-white drop-shadow"
+              dateClassName="text-lg text-white/90 drop-shadow"
+            />
           </div>
         </div>
 

@@ -59,6 +59,18 @@ const PlayerTVPage: React.FC = () => {
   const nextIndexRef = useRef(1);
   const initializedActionRef = useRef<string | null>(null);
   const lastSingleActionIdRef = useRef<string | null>(null);
+  const imageErrorTimerRef = useRef<number | null>(null);
+  const fetchInFlightRef = useRef(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (imageErrorTimerRef.current !== null) {
+        window.clearTimeout(imageErrorTimerRef.current);
+      }
+      fetchAbortRef.current?.abort();
+    };
+  }, []);
 
   // Configurações do player
   const SHOW_PANEL_INFO = (import.meta.env.VITE_SHOW_PANEL_INFO || 'true') === 'true';
@@ -116,7 +128,11 @@ const PlayerTVPage: React.FC = () => {
       setIsCheckingImages(true);
       
       if (layoutType === 'layout_1') {
-        setTimeout(() => {
+        if (imageErrorTimerRef.current !== null) {
+          window.clearTimeout(imageErrorTimerRef.current);
+        }
+        imageErrorTimerRef.current = window.setTimeout(() => {
+          imageErrorTimerRef.current = null;
           setCurrentImageIndex((prevIndex) => {
             let newIndex = (prevIndex + 1) % currentAction.images.length;
             let attempts = 0;
@@ -126,43 +142,36 @@ const PlayerTVPage: React.FC = () => {
               attempts++;
             }
             
-            console.log(`Avançando automaticamente devido a erro: ${prevIndex} -> ${newIndex}`);
             return newIndex;
           });
           setIsCheckingImages(false);
         }, 500);
+      } else {
+        setIsCheckingImages(false);
       }
     }
   };
 
   // Buscar dados do painel
   const fetchPanelData = useCallback(async () => {
+    if (fetchInFlightRef.current) return;
+    fetchInFlightRef.current = true;
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     try {
       let endpoint: string;
-      let identifier: string;
       
       if (fixedUrl) {
         endpoint = `/api/player/${fixedUrl}`;
-        identifier = fixedUrl;
         setDebugInfo(`Buscando dados do painel por URL: ${fixedUrl}`);
       } else {
         endpoint = `/api/panels/${panelId}/play`;
-        identifier = panelId || '';
         setDebugInfo(`Buscando dados do painel: ${panelId}`);
       }
       
-      console.log('Fazendo requisição para:', endpoint);
-      const response = await axios.get<PanelData>(endpoint);
-      console.log('Resposta da API:', response.data);
-      
-      if (response.data.actions) {
-        response.data.actions.forEach((action, index) => {
-          console.log(`Ação ${index + 1} - ${action.name}:`, {
-            start_date: action.start_date,
-            end_date: action.end_date
-          });
-        });
-      }
+      const response = await axios.get<PanelData>(endpoint, { signal: controller.signal });
 
       if (!response.data.active) {
         setError(response.data.message || 'Painel não está ativo');
@@ -173,8 +182,9 @@ const PlayerTVPage: React.FC = () => {
         setDebugInfo(`Painel carregado: ${response.data.actions?.length || 0} ações`);
       }
     } catch (error: any) {
-      console.error('Erro detalhado:', error);
-      console.error('Erro response:', error.response);
+      if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+        return;
+      }
 
       let errorMessage = 'Erro ao carregar painel';
       if (error.response) {
@@ -186,20 +196,23 @@ const PlayerTVPage: React.FC = () => {
       setError(errorMessage);
       setDebugInfo(`Erro: ${error.message}`);
     } finally {
+      fetchInFlightRef.current = false;
       setLoading(false);
     }
-  }, [API_URL, panelId, fixedUrl]);
+  }, [panelId, fixedUrl]);
+
+  const pollingSeconds = Math.max(5, Number(panelData?.panel?.polling_interval ?? 60) || 60);
 
   // Effect inicial para carregar dados
   useEffect(() => {
-    console.log('Player iniciado para painel:', panelId || fixedUrl);
-    console.log('API URL:', API_URL);
     fetchPanelData();
-    const pollingSeconds = panelData?.panel?.polling_interval ?? 60;
-    const pollingMs = Math.max(1, Number(pollingSeconds) || 60) * 1000;
-    const interval = setInterval(fetchPanelData, pollingMs);
-    return () => clearInterval(interval);
-  }, [fetchPanelData, panelData?.panel?.polling_interval]);
+  }, [fetchPanelData]);
+
+  // Effect separado para polling sem double-fetch quando polling_interval é atualizado
+  useEffect(() => {
+    const interval = window.setInterval(fetchPanelData, pollingSeconds * 1000);
+    return () => window.clearInterval(interval);
+  }, [fetchPanelData, pollingSeconds]);
 
   // Effect para gerenciar ações
   useEffect(() => {
@@ -229,27 +242,23 @@ const PlayerTVPage: React.FC = () => {
       }
       
       if (panelData.actions.length > 1) {
-        console.log(`=== MODO MÚLTIPLAS AÇÕES ===`);
-        console.log(`Sistema configurado para trocar entre ${panelData.actions.length} ações`);
-        
-        const interval = setInterval(() => {
-          setCurrentActionIndex((prevIndex) => {
-            const nextIndex = (prevIndex + 1) % panelData.actions.length;
-            const currentAction = panelData.actions[prevIndex];
-            const nextAction = panelData.actions[nextIndex];
-            
-            console.log(`Mudando da ação ${prevIndex} (${currentAction?.name}) para ação ${nextIndex} (${nextAction?.name})`);
-            
-            setCurrentImageIndex(0);
-            setLeftImageIndex(0);
-            setRightImageIndex(1);
-            return nextIndex;
-          });
+        const actionsCount = panelData.actions.length;
+        const interval = window.setInterval(() => {
+          setCurrentActionIndex((prevIndex) => (prevIndex + 1) % actionsCount);
         }, SLIDE_INTERVAL_MS);
-        return () => clearInterval(interval);
+        return () => window.clearInterval(interval);
       }
     }
   }, [panelData, SLIDE_INTERVAL_MS]);
+
+  // Resetar índices de imagem ao trocar de ação (quando há múltiplas ações)
+  useEffect(() => {
+    if (panelData && panelData.actions && panelData.actions.length > 1) {
+      setCurrentImageIndex(0);
+      setLeftImageIndex(0);
+      setRightImageIndex(1);
+    }
+  }, [currentActionIndex, panelData?.actions?.length]);
 
   // Effect para rotação de imagens
   useEffect(() => {

@@ -15,6 +15,7 @@ import jwt
 import threading
 import time
 import shutil
+import secrets
 from sqlalchemy import text
 from routes.sync import create_sync_blueprint
 from routes.sync_status import create_sync_status_blueprint
@@ -23,13 +24,30 @@ from services.sync_logger import ensure_sync_log_table, get_latest_sync_log, get
 
 app = Flask(__name__)
 
-# Configuração CORS específica para resolver problemas com DELETE
-CORS(app, 
-     origins=['*'], 
-     methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], 
+# Configuração CORS restrita às origens permitidas
+_default_cors_origins = [
+    'https://ofertascaique.cloud',
+    'https://www.ofertascaique.cloud',
+    'http://ofertascaique.cloud',
+    'http://www.ofertascaique.cloud',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+]
+_cors_env = os.environ.get('CORS_ORIGINS', '').strip()
+ALLOWED_CORS_ORIGINS = (
+    [origin.strip() for origin in _cors_env.split(',') if origin.strip()]
+    if _cors_env
+    else _default_cors_origins
+)
+CORS(app,
+     origins=ALLOWED_CORS_ORIGINS,
+     methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
      allow_headers=['Content-Type', 'Authorization', 'X-Requested-With'],
      supports_credentials=True,
-     expose_headers=['*'])
+     expose_headers=['Content-Type', 'Authorization'])
 
 # Configurações
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -61,8 +79,39 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'uploads')
 max_mb = int(os.environ.get('MAX_UPLOAD_MB', os.environ.get('MAX_CONTENT_MB', '150')))
 app.config['MAX_CONTENT_LENGTH'] = max_mb * 1024 * 1024
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
-app.config['JWT_SECRET_KEY'] = os.environ.get('JWT_SECRET_KEY', 'jwt-secret-key-change-in-production')
+def _load_or_create_secret(env_var, filename):
+    value = os.environ.get(env_var, '').strip()
+    if value:
+        return value
+    secret_path = os.path.join(INSTANCE_DIR, filename)
+    generated = secrets.token_hex(32)
+    try:
+        # Criação atômica para evitar condição de corrida entre workers do Gunicorn
+        fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.write(fd, generated.encode('utf-8'))
+        finally:
+            os.close(fd)
+        print(f"[WARNING] {env_var} não definido; segredo aleatório gerado em instance/{filename}. Defina {env_var} em produção.")
+        return generated
+    except FileExistsError:
+        for _ in range(20):
+            try:
+                with open(secret_path, 'r', encoding='utf-8') as handle:
+                    stored = handle.read().strip()
+                    if stored:
+                        print(f"[WARNING] {env_var} não definido; usando segredo persistido em instance/{filename}. Defina {env_var} em produção.")
+                        return stored
+            except Exception:
+                pass
+            time.sleep(0.05)
+    except Exception:
+        pass
+    print(f"[WARNING] {env_var} não definido; usando segredo efêmero em memória. Defina {env_var} em produção.")
+    return generated
+
+app.config['SECRET_KEY'] = _load_or_create_secret('SECRET_KEY', '.secret_key')
+app.config['JWT_SECRET_KEY'] = _load_or_create_secret('JWT_SECRET_KEY', '.jwt_secret_key')
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 app.config['PRICE_DELTA_LIMIT_PCT'] = float(os.environ.get('PRICE_DELTA_LIMIT_PCT', '40'))
@@ -502,7 +551,6 @@ def health_check():
         'status': 'ok',
         'message': 'Backend funcionando',
         'timestamp': get_brazil_now().isoformat(),
-        'upload_folder': app.config['UPLOAD_FOLDER'],
         'upload_folder_exists': os.path.exists(app.config['UPLOAD_FOLDER'])
     })
 
@@ -515,17 +563,24 @@ def register():
     # Validar dados obrigatórios
     if not data or not data.get('name') or not data.get('email') or not data.get('password'):
         return jsonify({'error': 'Nome, email e senha são obrigatórios'}), 400
+
+    email_normalized = str(data['email']).strip().lower()
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email_normalized):
+        return jsonify({'error': 'Email inválido'}), 400
+
+    if len(str(data['password'])) < 6:
+        return jsonify({'error': 'A senha deve ter pelo menos 6 caracteres'}), 400
     
     # Verificar se email já existe
-    if User.query.filter_by(email=data['email']).first():
+    if User.query.filter_by(email=email_normalized).first():
         return jsonify({'error': 'Email já cadastrado'}), 400
     
     try:
-        # Criar novo usuário
+        # Criar novo usuário (sempre com papel padrão 'user' para evitar escalonamento de privilégio)
         user = User(
-            name=data['name'],
-            email=data['email'].lower(),
-            role=data.get('role', 'user')  # Default: user
+            name=str(data['name']).strip(),
+            email=email_normalized,
+            role='user'
         )
         user.set_password(data['password'])
         
@@ -589,8 +644,7 @@ def login():
         print(traceback.format_exc())
         return jsonify({
             'success': False,
-            'message': f'Erro interno no servidor: {str(e)}',
-            'traceback': traceback.format_exc()
+            'message': 'Erro interno no servidor'
         }), 500
 
 @app.route('/api/auth/me', methods=['GET'])
@@ -672,10 +726,12 @@ def qr_login_status(session_id):
                     'message': 'Usuário da sessão inválido'
                 }), 400
             token = user.generate_token()
+            session.status = 'consumed'
+            db.session.commit()
             return jsonify({
                 'success': True,
                 'data': {
-                    'status': session.status,
+                    'status': 'approved',
                     'user': user.to_dict(),
                     'token': token
                 },
@@ -904,6 +960,7 @@ def delete_user(user_id):
 
 # Rotas da API - Painéis
 @app.route('/api/panels', methods=['GET'])
+@require_auth
 def get_panels():
     panels = Panel.query.all()
     now = get_brazil_now()
@@ -921,6 +978,7 @@ def get_panels():
     } for panel in panels])
 
 @app.route('/api/panels', methods=['POST'])
+@require_auth
 def create_panel():
     data = request.get_json()
     
@@ -950,6 +1008,7 @@ def create_panel():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/panels/<panel_id>', methods=['GET'])
+@require_auth
 def get_panel(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     
@@ -970,6 +1029,7 @@ def get_panel(panel_id):
     })
 
 @app.route('/api/panels/<panel_id>', methods=['PUT'])
+@require_auth
 def update_panel(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     data = request.get_json()
@@ -997,6 +1057,7 @@ def update_panel(panel_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/panels/<panel_id>', methods=['DELETE'])
+@require_auth
 def delete_panel(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     
@@ -1015,6 +1076,7 @@ def delete_panel(panel_id):
 
 # Buscar painel por URL fixa
 @app.route('/api/panels/url/<fixed_url>', methods=['GET'])
+@require_auth
 def get_panel_by_url(fixed_url):
     panel = Panel.query.filter_by(fixed_url=fixed_url).first_or_404()
     
@@ -1029,6 +1091,7 @@ def get_panel_by_url(fixed_url):
 
 # Rotas da API - Ações
 @app.route('/api/panels/<panel_id>/actions', methods=['GET'])
+@require_auth
 def get_panel_actions(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     
@@ -1045,6 +1108,7 @@ def get_panel_actions(panel_id):
     return jsonify(actions)
 
 @app.route('/api/panels/<panel_id>/actions', methods=['POST'])
+@require_auth
 def create_action(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     data = request.get_json()
@@ -1113,6 +1177,7 @@ def get_action(action_id):
     })
 
 @app.route('/api/actions/<action_id>', methods=['PUT'])
+@require_auth
 def update_action(action_id):
     action = Action.query.get_or_404(action_id)
     data = request.get_json()
@@ -1158,6 +1223,7 @@ def update_action(action_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/actions/<action_id>', methods=['DELETE'])
+@require_auth
 def delete_action(action_id):
     try:
         print(f"=== ROTA DELETE CHAMADA ===")
@@ -1193,6 +1259,7 @@ def delete_action(action_id):
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/actions/bulk-delete', methods=['POST'])
+@require_auth
 def bulk_delete_actions():
     try:
         data = request.get_json() or {}
@@ -1229,6 +1296,7 @@ def bulk_delete_actions():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/actions/<action_id>/images', methods=['POST'])
+@require_auth
 def upload_action_images(action_id):
     action = Action.query.get_or_404(action_id)
     
@@ -1285,6 +1353,7 @@ def delete_action_link(action_id, link_id):
     return jsonify({'error': 'Links desativados'}), 410
 
 @app.route('/api/actions/<action_id>/images/<image_id>', methods=['DELETE'])
+@require_auth
 def delete_action_image(action_id, image_id):
     image = ActionImage.query.filter_by(id=image_id, action_id=action_id).first_or_404()
     
@@ -1372,6 +1441,7 @@ def get_player_data(fixed_url):
 
 # Manter APIs legadas para compatibilidade
 @app.route('/api/panels/<panel_id>/media', methods=['POST'])
+@require_auth
 def upload_media(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     
@@ -1417,6 +1487,7 @@ def upload_media(panel_id):
     return jsonify({'uploaded_files': uploaded_files})
 
 @app.route('/api/panels/<panel_id>/media', methods=['GET'])
+@require_auth
 def get_panel_media(panel_id):
     panel = Panel.query.get_or_404(panel_id)
     
@@ -1431,6 +1502,7 @@ def get_panel_media(panel_id):
     return jsonify(media_files)
 
 @app.route('/api/panels/<panel_id>/media/<media_id>', methods=['DELETE'])
+@require_auth
 def delete_media(panel_id, media_id):
     media = MediaFile.query.filter_by(id=media_id, panel_id=panel_id).first_or_404()
     
@@ -1536,16 +1608,34 @@ def serve_media(filename):
 
 # APIs do Painel de Açougue
 @app.route('/api/acougue/produtos', methods=['GET'])
+@require_auth
 def get_butcher_products():
-    # Retorna TODOS os produtos (ativos e inativos) para o painel administrativo
+    # Retorna TODOS os produtos (ativos e inativos) com departamento resolvido em lote
     products = ButcherProduct.query.order_by(ButcherProduct.posicao).all()
+    dept_rows = (
+        db.session.query(
+            ProductPanelAssociation.product_id,
+            Department.id,
+            Department.name,
+        )
+        .join(DepartmentPanel, ProductPanelAssociation.panel_id == DepartmentPanel.id)
+        .join(Department, DepartmentPanel.department_id == Department.id)
+        .all()
+    )
+    dept_by_product = {}
+    for product_id, dept_id, dept_name in dept_rows:
+        if product_id not in dept_by_product:
+            dept_by_product[product_id] = (dept_id, dept_name)
+
     return jsonify([{
         'id': product.id,
-        'codigo': product.codigo,  # Código único do produto
-        'name': product.nome,  # Mapeamento correto para frontend
-        'price': float(product.preco),  # Mapeamento correto para frontend
-        'position': product.posicao,  # Mapeamento correto para frontend
-        'is_active': product.ativo,  # Mapeamento correto para frontend
+        'codigo': product.codigo,
+        'name': product.nome,
+        'price': float(product.preco),
+        'position': product.posicao,
+        'is_active': product.ativo,
+        'department_id': dept_by_product.get(product.id, (None, None))[0],
+        'department_name': dept_by_product.get(product.id, (None, None))[1],
         'created_at': product.created_at.isoformat() if product.created_at else None,
         'updated_at': product.updated_at.isoformat() if product.updated_at else None
     } for product in products])
@@ -1566,6 +1656,7 @@ def get_active_butcher_products():
     } for product in products])
 
 @app.route('/api/acougue/produtos', methods=['POST'])
+@require_auth
 def create_butcher_product():
     data = request.get_json()
     
@@ -1646,6 +1737,7 @@ def create_butcher_product():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/acougue/produtos/<product_id>', methods=['PUT'])
+@require_auth
 def update_butcher_product(product_id):
     product = ButcherProduct.query.get_or_404(product_id)
     data = request.get_json()
@@ -1749,6 +1841,7 @@ def update_butcher_product(product_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/acougue/produtos/<product_id>', methods=['DELETE'])
+@require_auth
 def delete_butcher_product(product_id):
     product = ButcherProduct.query.get_or_404(product_id)
     db.session.delete(product)
@@ -1756,6 +1849,7 @@ def delete_butcher_product(product_id):
     return '', 204
 
 @app.route('/api/acougue/produtos/remove-duplicates', methods=['POST'])
+@require_auth
 def remove_butcher_duplicates():
     data = request.get_json() or {}
     name = (data.get('name') or '').strip()
@@ -1818,6 +1912,7 @@ def get_butcher_config():
     })
 
 @app.route('/api/acougue/config', methods=['POST'])
+@require_auth
 def update_butcher_config():
     data = request.get_json()
     config = ButcherPanelConfig.query.first()
@@ -1846,6 +1941,7 @@ def update_butcher_config():
     })
 
 @app.route('/api/acougue/export', methods=['GET'])
+@require_auth
 def export_butcher_data():
     products = ButcherProduct.query.all()
     data = {
@@ -1862,6 +1958,7 @@ def export_butcher_data():
     return response
 
 @app.route('/api/acougue/import', methods=['POST'])
+@require_auth
 def import_butcher_data():
     if 'file' not in request.files:
         return jsonify({'error': 'Nenhum arquivo enviado'}), 400
@@ -1919,6 +2016,7 @@ def import_butcher_data():
         return jsonify({'error': f'Erro ao processar arquivo: {str(e)}'}), 400
 
 @app.route('/api/acougue/import-processed', methods=['POST'])
+@require_auth
 def import_processed_butcher_data():
     try:
         data = request.get_json()
@@ -1965,17 +2063,21 @@ def import_processed_butcher_data():
         return jsonify({'error': f'Erro ao processar dados: {str(e)}'}), 400
 
 @app.route('/api/acougue/import-from-txt', methods=['POST'])
+@require_admin
 def import_from_txt_path():
     try:
         data = request.get_json()
         path = data.get('path') if data else None
         if not path:
             return jsonify({'error': 'Caminho do arquivo é obrigatório'}), 400
-        import re
-        import os
-        if not os.path.exists(path):
+        base_dir = os.path.realpath(SYNC_UPLOAD_PATH)
+        resolved_path = os.path.realpath(path)
+        if not (resolved_path == base_dir or resolved_path.startswith(base_dir + os.sep)):
+            return jsonify({'error': 'Caminho fora do diretório de importação permitido'}), 403
+        if not os.path.isfile(resolved_path):
             return jsonify({'error': 'Arquivo não encontrado'}), 404
-        content = open(path, 'r', encoding='latin-1', errors='ignore').read().splitlines()
+        with open(resolved_path, 'r', encoding='latin-1', errors='ignore') as handle:
+            content = handle.read().splitlines()
         # Regex pattern corrigida para extrair código maior (posições 3-9) e preço (posições 10-15)
         # Formato: XX[CODIGO_7_DIGITOS][PRECO_6_DIGITOS][XXX][NOME]
         pat = re.compile(r'^(\d{2})(\d{7})(\d{6})(\d{3})(.+)$')
@@ -2552,10 +2654,12 @@ app.register_blueprint(
 app.register_blueprint(
     create_sync_status_blueprint(
         get_sync_status_callback=get_sync_status,
+        auth_decorator=require_auth,
     )
 )
 
 @app.route('/api/acougue/produtos/clear-all', methods=['DELETE'])
+@require_admin
 def clear_all_butcher_products():
     try:
         # Contar produtos antes da exclusão
@@ -2576,6 +2680,7 @@ def clear_all_butcher_products():
 # Novas rotas para suportar múltiplos painéis
 
 @app.route('/api/actions', methods=['POST'])
+@require_auth
 def create_action_multiple_panels():
     """Criar ação com múltiplos painéis"""
     data = request.get_json()
@@ -2668,6 +2773,7 @@ def create_action_multiple_panels():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/actions', methods=['GET'])
+@require_auth
 def get_all_actions():
     """Listar todas as ações"""
     actions = Action.query.all()
@@ -2684,6 +2790,7 @@ def get_all_actions():
     } for action in actions])
 
 @app.route('/api/actions/<action_id>/panels', methods=['POST'])
+@require_auth
 def add_action_to_panels(action_id):
     """Adicionar ação a painéis adicionais"""
     action = Action.query.get_or_404(action_id)
@@ -2708,6 +2815,7 @@ def add_action_to_panels(action_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/actions/<action_id>/panels/<panel_id>', methods=['DELETE'])
+@require_auth
 def remove_action_from_panel(action_id, panel_id):
     """Remover ação de um painel específico"""
     action = Action.query.get_or_404(action_id)
@@ -2741,6 +2849,7 @@ def get_departments():
         return jsonify({'error': f'Erro ao buscar departamentos: {str(e)}'}), 500
 
 @app.route('/api/departments', methods=['POST'])
+@require_auth
 def create_department():
     """Criar novo departamento"""
     try:
@@ -2792,6 +2901,7 @@ def create_department():
         return jsonify({'error': f'Erro ao criar departamento: {str(e)}'}), 500
 
 @app.route('/api/departments/<department_id>', methods=['PUT'])
+@require_auth
 def update_department(department_id):
     """Atualizar departamento"""
     try:
@@ -2867,6 +2977,7 @@ def update_department(department_id):
         return jsonify({'error': f'Erro ao atualizar departamento: {str(e)}'}), 500
 
 @app.route('/api/departments/<department_id>', methods=['DELETE'])
+@require_auth
 def delete_department(department_id):
     """Excluir departamento com limpeza de painéis e associações"""
     try:
@@ -2902,6 +3013,7 @@ def get_department_panels(department_id):
         return jsonify({'error': f'Erro ao buscar painéis: {str(e)}'}), 500
 
 @app.route('/api/departments/<department_id>/panels', methods=['POST'])
+@require_auth
 def create_department_panel(department_id):
     """Criar novo painel para um departamento"""
     try:
@@ -2950,6 +3062,7 @@ def create_department_panel(department_id):
         return jsonify({'error': f'Erro ao criar painel: {str(e)}'}), 500
 
 @app.route('/api/department-panels/<panel_id>', methods=['PUT'])
+@require_auth
 def update_department_panel(panel_id):
     """Atualizar painel de departamento"""
     try:
@@ -2993,6 +3106,7 @@ def update_department_panel(panel_id):
         return jsonify({'error': f'Erro ao atualizar painel: {str(e)}'}), 500
 
 @app.route('/api/department-panels/<panel_id>', methods=['DELETE'])
+@require_auth
 def delete_department_panel(panel_id):
     """Excluir painel de departamento"""
     try:
@@ -3012,6 +3126,7 @@ def delete_department_panel(panel_id):
 
 # Rotas para Associação Produto-Painel
 @app.route('/api/panels/<panel_id>/products', methods=['GET'])
+@require_auth
 def get_panel_products(panel_id):
     """Listar produtos de um painel"""
     try:
@@ -3045,6 +3160,7 @@ def get_panel_products(panel_id):
         return jsonify({'error': f'Erro ao buscar produtos do painel: {str(e)}'}), 500
 
 @app.route('/api/panels/<panel_id>/products', methods=['POST'])
+@require_auth
 def add_products_to_panel(panel_id):
     """Adicionar produtos a um painel"""
     try:
@@ -3094,6 +3210,7 @@ def add_products_to_panel(panel_id):
         return jsonify({'error': f'Erro ao adicionar produtos ao painel: {str(e)}'}), 500
 
 @app.route('/api/panels/<panel_id>/products/reorder', methods=['POST'])
+@require_auth
 def reorder_panel_products(panel_id):
     """Reordenar produtos no painel em lote"""
     try:
@@ -3141,6 +3258,7 @@ def reorder_panel_products(panel_id):
         return jsonify({'error': f'Erro ao reordenar produtos: {str(e)}'}), 500
 
 @app.route('/api/panels/<panel_id>/products/<identifier>', methods=['DELETE'])
+@require_auth
 def remove_product_from_panel(panel_id, identifier):
     """Remover produto de um painel (identifier pode ser ID da associação ou do produto)"""
     try:
@@ -3167,6 +3285,7 @@ def remove_product_from_panel(panel_id, identifier):
         return jsonify({'error': f'Erro ao remover produto do painel: {str(e)}'}), 500
 
 @app.route('/api/panels/<panel_id>/products/<identifier>', methods=['PUT'])
+@require_auth
 def update_product_in_panel(panel_id, identifier):
     """Atualizar associação de produto no painel (posição e visibilidade)"""
     try:
@@ -3222,6 +3341,7 @@ def update_product_in_panel(panel_id, identifier):
 
 # Rota para categorização automática de produtos
 @app.route('/api/products/auto-categorize', methods=['POST'])
+@require_auth
 def auto_categorize_products():
     """Categorizar automaticamente produtos por departamento"""
     try:
@@ -3550,6 +3670,7 @@ def perform_sync_department_panel(department_id, panel_id, exact_match=True):
     }
 
 @app.route('/api/departments/<department_id>/panels/<panel_id>/sync', methods=['POST'])
+@require_auth
 def sync_department_panel(department_id, panel_id):
     try:
         data = request.get_json() or {}
@@ -3562,17 +3683,23 @@ def sync_department_panel(department_id, panel_id):
 
 def create_admin_user():
     """Criar usuário admin inicial se não existir"""
-    admin = User.query.filter_by(email='admin@paineltv.com').first()
+    admin_email = os.environ.get('INITIAL_ADMIN_EMAIL', 'admin@paineltv.com').strip().lower()
+    admin = User.query.filter_by(email=admin_email).first()
     if not admin:
+        env_password = os.environ.get('INITIAL_ADMIN_PASSWORD', '').strip()
+        initial_password = env_password if env_password else secrets.token_urlsafe(16)
         admin = User(
             name='Administrador',
-            email='admin@paineltv.com',
+            email=admin_email,
             role='admin'
         )
-        admin.set_password('admin123')
+        admin.set_password(initial_password)
         db.session.add(admin)
         db.session.commit()
-        print("[INFO] Usuário admin criado: admin@paineltv.com / admin123")
+        if env_password:
+            print(f"[INFO] Usuário admin inicial criado: {admin_email} (senha definida via INITIAL_ADMIN_PASSWORD)")
+        else:
+            print(f"[INFO] Usuário admin inicial criado: {admin_email} | senha gerada (defina INITIAL_ADMIN_PASSWORD em produção): {initial_password}")
     else:
         print("[INFO] Usuário admin já existe")
 
@@ -3705,8 +3832,62 @@ def ensure_db_initialized():
 
 ensure_db_initialized()
 
+@app.route('/api/dashboard/summary', methods=['GET'])
+@require_auth
+def get_dashboard_summary():
+    """Resumo agregado do dashboard via contagens SQL"""
+    now = get_brazil_now().replace(tzinfo=None)
+
+    panels_total = db.session.query(db.func.count(Panel.id)).scalar() or 0
+    panels_active = (
+        db.session.query(db.func.count(db.distinct(action_panel_association.c.panel_id))).scalar() or 0
+    )
+
+    actions_total = db.session.query(db.func.count(Action.id)).scalar() or 0
+    actions_active = 0
+    for start_dt, end_dt in db.session.query(Action.start_date, Action.end_date).all():
+        if start_dt and end_dt:
+            s_naive = start_dt.replace(tzinfo=None) if getattr(start_dt, 'tzinfo', None) else start_dt
+            e_naive = end_dt.replace(tzinfo=None) if getattr(end_dt, 'tzinfo', None) else end_dt
+            if s_naive <= now <= e_naive:
+                actions_active += 1
+
+    butcher_total = db.session.query(db.func.count(ButcherProduct.id)).scalar() or 0
+    butcher_active = (
+        db.session.query(db.func.count(ButcherProduct.id))
+        .filter(ButcherProduct.ativo.is_(True))
+        .scalar() or 0
+    )
+
+    departments_total = db.session.query(db.func.count(Department.id)).scalar() or 0
+    departments_active = (
+        db.session.query(db.func.count(Department.id))
+        .filter(Department.active.is_(True))
+        .scalar() or 0
+    )
+
+    if getattr(request.current_user, 'role', None) == 'admin':
+        users_total = db.session.query(db.func.count(User.id)).scalar() or 0
+        users_active = (
+            db.session.query(db.func.count(User.id))
+            .filter(User.active.is_(True))
+            .scalar() or 0
+        )
+        users_payload = {'total': users_total, 'active': users_active, 'restricted': False}
+    else:
+        users_payload = {'total': 0, 'active': 0, 'restricted': True}
+
+    return jsonify({
+        'panels': {'total': panels_total, 'active': panels_active},
+        'actions': {'total': actions_total, 'active': actions_active},
+        'users': users_payload,
+        'butcher': {'total': butcher_total, 'active': butcher_active},
+        'departments': {'total': departments_total, 'active': departments_active},
+    })
+
 # Adicionar endpoint de validação de código único
 @app.route('/api/acougue/produtos/validate-code', methods=['GET'])
+@require_auth
 def validate_butcher_product_code():
     """Valida se um código de produto está disponível"""
     code = request.args.get('code')

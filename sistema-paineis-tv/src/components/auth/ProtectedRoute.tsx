@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 interface ProtectedRouteProps {
@@ -15,11 +16,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const location = useLocation();
 
   // Debug: Log no console em vez de alert
-  console.log('ProtectedRoute: Componente executado');
-  console.log('ProtectedRoute: isAuthenticated:', isAuthenticated, 'isLoading:', isLoading, 'user:', user);
 
   if (isLoading) {
-    console.log('ProtectedRoute: Ainda carregando...');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
@@ -31,17 +29,15 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   if (!isAuthenticated) {
-    console.log('ProtectedRoute: Usuário não autenticado, redirecionando para login');
     return <Navigate to="/auth/login" state={{ from: location }} replace />;
   }
 
   if (requiredRole && !hasRole(requiredRole)) {
-    console.log('ProtectedRoute: Usuário não tem permissão para acessar esta rota');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-red-100 dark:bg-red-900/20 rounded-full mb-4">
-            <i className="ri-shield-cross-line text-2xl text-red-600 dark:text-red-400"></i>
+            <ShieldAlert className="w-8 h-8 text-red-600 dark:text-red-400" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
             Acesso Negado
@@ -52,9 +48,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           <div className="space-x-4">
             <button
               onClick={() => window.history.back()}
-              className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+              className="inline-flex items-center px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
             >
-              <i className="ri-arrow-left-line mr-2"></i>
+              <ArrowLeft className="w-4 h-4 mr-2" />
               Voltar
             </button>
           </div>
@@ -63,7 +59,6 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  console.log('ProtectedRoute: Usuário autenticado, renderizando conteúdo protegido');
   return <>{children}</>;
 };
 

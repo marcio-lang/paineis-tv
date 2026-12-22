@@ -10,7 +10,10 @@ services:
       FLASK_DEBUG: 0
       TOLEDO_MONITOR_ENABLED: 0
       UPLOAD_PATH: /app/importacoes
-      SYNC_TOKEN: ${SYNC_TOKEN:-1gpQ7KwzmmLJeJr7nzC5LpkjSJCZMRhG25UpHNNnYX4LgjopdC6BGpEKulEH8HB-}
+      SYNC_TOKEN: ${SYNC_TOKEN}
+      SECRET_KEY: ${SECRET_KEY:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://ofertascaique.cloud}
     ports:
       - "5000:5000"
     volumes:

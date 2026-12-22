@@ -130,7 +130,7 @@ const routes: RouteObject[] = [
   },
   {
     path: '/usuarios',
-    element: <ProtectedRoute><LazyWrapper><UsuariosPage /></LazyWrapper></ProtectedRoute>
+    element: <ProtectedRoute requiredRole="admin"><LazyWrapper><UsuariosPage /></LazyWrapper></ProtectedRoute>
   },
   {
     path: '/acougue-admin',

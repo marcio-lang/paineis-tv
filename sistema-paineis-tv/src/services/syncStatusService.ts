@@ -30,8 +30,8 @@ export interface SyncStatusResponse {
 }
 
 class SyncStatusService {
-  async getStatus(): Promise<SyncStatusResponse> {
-    return api.get('/sync-status');
+  async getStatus(options?: { signal?: AbortSignal }): Promise<SyncStatusResponse> {
+    return api.get('/sync-status', options);
   }
 }
 

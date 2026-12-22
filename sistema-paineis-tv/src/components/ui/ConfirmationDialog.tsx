@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle, XCircle, Info, Trash2, Save, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Modal } from './Modal';
 import { Button } from '../base/Button';
-import { useToast } from './Toast';
 
 interface ConfirmationDialogProps {
   isOpen: boolean;
@@ -33,11 +33,10 @@ export const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
 }) => {
   const [confirmationInput, setConfirmationInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const { showToast } = useToast();
 
   const handleConfirm = async () => {
     if (requireConfirmation && confirmationInput !== confirmationText) {
-      showToast('Digite a confirmação corretamente', 'error');
+      toast.error('Digite a confirmação corretamente');
       return;
     }
 
@@ -48,7 +47,7 @@ export const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
       setConfirmationInput('');
     } catch (error) {
       console.error('Confirmation error:', error);
-      showToast('Erro ao executar ação', 'error');
+      toast.error('Erro ao executar ação');
     } finally {
       setIsProcessing(false);
     }

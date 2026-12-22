@@ -1,5 +1,6 @@
 
 import { ReactNode, useState } from 'react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { Button } from './Button';
 
@@ -92,8 +93,9 @@ export function Table({
             size="sm"
             onClick={() => onChange(current - 1)}
             disabled={current === 1}
+            aria-label="Página anterior"
           >
-            <i className="ri-arrow-left-line"></i>
+            <ChevronLeft className="w-4 h-4" />
           </Button>
           {pages.map((page, index) => (
             <span key={index}>
@@ -115,8 +117,9 @@ export function Table({
             size="sm"
             onClick={() => onChange(current + 1)}
             disabled={current === totalPages}
+            aria-label="Próxima página"
           >
-            <i className="ri-arrow-right-line"></i>
+            <ChevronRight className="w-4 h-4" />
           </Button>
         </div>
       </div>
@@ -127,7 +130,7 @@ export function Table({
     return (
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
         <div className="flex items-center justify-center py-12">
-          <i className="ri-loader-4-line animate-spin text-2xl text-gray-400"></i>
+          <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
           <span className="ml-2 text-gray-500 dark:text-gray-400">Carregando...</span>
         </div>
       </div>
